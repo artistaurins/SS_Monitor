@@ -27,7 +27,8 @@ const SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS tracked_searches (
 		search_id TEXT PRIMARY KEY,
 		config TEXT NOT NULL,
-		initialized_at INTEGER NOT NULL
+		initialized_at INTEGER NOT NULL,
+		partial INTEGER NOT NULL DEFAULT 0
 	)`,
 ];
 
@@ -66,25 +67,29 @@ export class Store {
 		await this.db.batch(SCHEMA.map((sql) => this.db.prepare(sql)));
 	}
 
-	/** The filter config a search was last baselined with, or null if never. */
-	async searchConfig(searchId: string): Promise<string | null> {
+	/**
+	 * The filter config a search was last baselined with (null if never), and whether
+	 * that baseline was partial (taken from a fallback scan of the newest pages only).
+	 */
+	async searchState(searchId: string): Promise<{ config: string; partial: boolean } | null> {
 		const row = await this.db
-			.prepare("SELECT config FROM tracked_searches WHERE search_id = ?")
+			.prepare("SELECT config, partial FROM tracked_searches WHERE search_id = ?")
 			.bind(searchId)
-			.first<{ config: string }>();
-		return row?.config ?? null;
+			.first<{ config: string; partial: number }>();
+		return row ? { config: row.config, partial: row.partial === 1 } : null;
 	}
 
 	/** Replace a search's state with a fresh, silent baseline. */
-	async baseline(searchId: string, config: string, ads: ActiveAd[]): Promise<void> {
+	async baseline(searchId: string, config: string, ads: ActiveAd[], partial: boolean): Promise<void> {
 		await this.db.batch([
 			this.db.prepare("DELETE FROM ads WHERE search_id = ?").bind(searchId),
 			this.db
 				.prepare(
-					`INSERT INTO tracked_searches (search_id, config, initialized_at) VALUES (?, ?, ?)
-					 ON CONFLICT (search_id) DO UPDATE SET config = excluded.config, initialized_at = excluded.initialized_at`,
+					`INSERT INTO tracked_searches (search_id, config, initialized_at, partial) VALUES (?, ?, ?, ?)
+					 ON CONFLICT (search_id) DO UPDATE SET
+					   config = excluded.config, initialized_at = excluded.initialized_at, partial = excluded.partial`,
 				)
-				.bind(searchId, config, Date.now()),
+				.bind(searchId, config, Date.now(), partial ? 1 : 0),
 		]);
 		await this.saveActive(searchId, ads);
 	}

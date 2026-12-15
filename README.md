@@ -25,7 +25,8 @@ Details:
 - **Fallback**: if ss.lv won't apply the filter (it sometimes keeps redirecting), the monitor reads the newest
   5 category pages instead and checks every filter itself. Fields the list doesn't show, such as gearbox, come from
   each ad's page; each page is read once and cached. New ads, price changes and renewals are still caught. Ads
-  leaving the results aren't tracked in that mode, and a new search's first run waits for the real filter. The log
+  leaving the results aren't tracked in that mode. A new search's first run in that mode remembers only the
+  newest pages; the first run with the real filter then quietly adds the rest. The log
   line then starts with `FALLBACK (…)`.
 - **Renewed**: the results are sorted by date, so an ad that moves above ads that were above it was renewed.
 - **Left the results**: an ad counts as gone after it is missing from two complete scans in a row. That way a

@@ -122,11 +122,18 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 		include: search.include ?? [],
 		exclude: search.exclude ?? [],
 	});
-	if ((await store.searchConfig(search.id)) !== config) {
-		// The baseline must hold every match; a fallback scan only sees the newest pages.
-		if (scan.fallback) return `${scanInfo}; baseline postponed until ss.lv applies the filter`;
-		await store.baseline(search.id, config, matching.map(toActive));
-		return `${scanInfo}; baseline saved, nothing posted`;
+	const state = await store.searchState(search.id);
+	if (state?.config !== config) {
+		// New search or changed filters. A fallback scan only sees the newest pages, so
+		// its baseline is partial and gets completed by the first full scan.
+		await store.baseline(search.id, config, matching.map(toActive), Boolean(scan.fallback));
+		return `${scanInfo}; ${scan.fallback ? "partial " : ""}baseline saved, nothing posted`;
+	}
+	if (state.partial && !scan.fallback) {
+		// First full scan after a partial baseline: older matches seen now for the first
+		// time aren't new, so take a complete baseline quietly.
+		await store.baseline(search.id, config, matching.map(toActive), false);
+		return `${scanInfo}; baseline completed, nothing posted`;
 	}
 
 	const known = await store.loadAds(search.id);
