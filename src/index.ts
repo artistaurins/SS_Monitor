@@ -1,17 +1,21 @@
 import searchesJson from "../searches.json";
-import { evaluate, filterLabels, parseNumber, validateSearches, type Search } from "./filter.ts";
-import { fetchAdDetails, fetchFeed, type Listing } from "./rss.ts";
-import { Store } from "./store.ts";
-import { sendListing, type PriceChange } from "./telegram.ts";
+import { evaluate, parseNumber, resolveLabel, validateSearches, type Search } from "./filter.ts";
+import { adPageFields, fetchAdDetails, type Listing } from "./listing.ts";
+import { categoryUrl, scanSearch } from "./sslv.ts";
+import { Store, type ActiveAd } from "./store.ts";
+import { formatPriceChange, sendListing } from "./telegram.ts";
 
 /**
- * Free-plan Workers allow 50 outgoing requests per run. Each search costs one
- * RSS fetch, each ad page read (only for filters on ad-page fields) one, and
- * each notification one or two Telegram calls. Work over these caps stays
- * unseen and is picked up on the next run.
+ * Free-plan Workers allow 50 outgoing requests per run. Each search costs about 4
+ * (ss.lv session + filter) plus 1 per extra results page; ad page reads (only for
+ * filters neither the list nor ss.lv's form can check) and Telegram posts (1–2
+ * calls each) share the rest. Work over the caps is left for the next run.
  */
-const MAX_SENDS_PER_RUN = 15;
-const MAX_AD_PAGES_PER_RUN = 10;
+const MAX_PAGES_PER_SEARCH = 5;
+const MAX_SENDS_PER_RUN = 10;
+const MAX_AD_PAGES_PER_RUN = 6;
+/** Complete scans an ad must be absent from before it counts as gone. */
+const MISSING_SCANS_BEFORE_GONE = 2;
 
 export interface MonitorEnv {
 	DB: D1Database;
@@ -26,94 +30,187 @@ interface Budget {
 	adPages: number;
 }
 
-type Outcome = "sent" | "filtered" | "deferred" | "failed";
+export const priceOf = (l: Listing): number | null => parseNumber(l.fields.Cena);
 
-export function priceOf(listing: Listing): number | null {
-	return parseNumber(listing.fields.Cena);
+const toActive = (l: Listing, rank: number): ActiveAd => ({
+	id: l.id,
+	numId: l.numId,
+	title: l.title,
+	link: l.link,
+	photo: l.photo,
+	price: priceOf(l),
+	rank,
+});
+
+/**
+ * Indexes of ads that moved above an ad that was above them in the previous scan:
+ * the list is sorted by date, so that means the ad was renewed.
+ */
+export function renewedIndexes(prevRanks: (number | null)[]): Set<number> {
+	const out = new Set<number>();
+	let minAfter = Infinity;
+	for (let i = prevRanks.length - 1; i >= 0; i--) {
+		const r = prevRanks[i];
+		if (r === null) continue;
+		if (r > minAfter) out.add(i);
+		minAfter = Math.min(minAfter, r);
+	}
+	return out;
 }
 
-async function handleListing(
-	listing: Listing,
-	change: PriceChange | undefined,
+/**
+ * Checks filters ss.lv did not apply. Fields the list lacks come from the ad page,
+ * read once per ad and cached.
+ */
+async function passesLocal(
+	l: Listing,
 	search: Search,
+	skip: ReadonlySet<string>,
 	store: Store,
-	env: MonitorEnv,
 	budget: Budget,
-): Promise<Outcome> {
-	const entry = { id: listing.id, price: priceOf(listing) };
-	let verdict = evaluate(listing, search);
-
-	if (verdict === "details") {
+): Promise<boolean | "deferred"> {
+	let verdict = evaluate(l, search, false, skip);
+	if (verdict !== "details") return verdict;
+	let details = await store.getDetails(l.id);
+	if (!details) {
 		if (budget.adPages >= MAX_AD_PAGES_PER_RUN) return "deferred";
 		budget.adPages++;
-		const details = await fetchAdDetails(listing.link);
-		if (details === null) verdict = false; // ad already removed
-		else {
-			// Add only the filtered fields, so captions stay short.
-			for (const label of filterLabels(search)) {
-				if (!(label in listing.fields) && details[label] !== undefined) listing.fields[label] = details[label];
-			}
-			verdict = evaluate(listing, search, true);
-		}
+		const fetched = await fetchAdDetails(l.link, l.numId);
+		if (!fetched) return false;
+		details = adPageFields(fetched);
+		await store.saveDetails(l.id, details);
 	}
+	for (const key of Object.keys(search.filters ?? {})) {
+		const label = resolveLabel(key);
+		if (l.fields[label] === undefined && details[label] !== undefined) l.fields[label] = details[label];
+	}
+	verdict = evaluate(l, search, true, skip);
+	return verdict === true;
+}
 
-	if (verdict !== true) {
-		await store.remember(search.id, [entry]);
-		return "filtered";
-	}
-	if (budget.sends >= MAX_SENDS_PER_RUN) return "deferred";
-	budget.sends++;
-	await sendListing(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, listing, search.id, change);
-	await store.remember(search.id, [entry]);
-	return "sent";
+interface Counts {
+	new: number;
+	changed: number;
+	left: number;
+	sent: number;
+	deferred: number;
+	failed: number;
 }
 
 async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: Budget): Promise<string> {
-	const listings = await fetchFeed(search.url);
-	const entries = listings.map((l) => ({ id: l.id, price: priceOf(l) }));
+	const scan = await scanSearch(search, MAX_PAGES_PER_SEARCH);
+	const skip = scan.siteFilter.handled;
 
-	if (!(await store.isInitialized(search.id))) {
-		// First run: remember what is already listed, notify nothing.
-		await store.remember(search.id, entries);
-		await store.markInitialized(search.id);
-		return `seeded ${entries.length} existing ads`;
+	const matching: Listing[] = [];
+	const nonMatching = new Set<string>();
+	const undecided = new Set<string>();
+	for (const l of scan.listings) {
+		const r = await passesLocal(l, search, skip, store, budget);
+		if (r === true) matching.push(l);
+		else if (r === "deferred") undecided.add(l.id);
+		else nonMatching.add(l.id);
+	}
+	const scanInfo =
+		(scan.fallback ? `FALLBACK (${scan.fallback}), newest category pages: ` : "") +
+		`${scan.listings.length} results${scan.complete ? "" : " (incomplete)"}, ${matching.length} matching` +
+		(undecided.size ? `, ${undecided.size} undecided` : "");
+
+	// A new search, or changed filters: remember the current matches without posting.
+	const config = JSON.stringify({
+		url: categoryUrl(search.url),
+		filters: search.filters ?? {},
+		include: search.include ?? [],
+		exclude: search.exclude ?? [],
+	});
+	const state = await store.searchState(search.id);
+	if (state?.config !== config) {
+		// New search or changed filters. A fallback scan only sees the newest pages, so
+		// its baseline is partial and gets completed by the first full scan.
+		await store.baseline(search.id, config, matching.map(toActive), Boolean(scan.fallback));
+		return `${scanInfo}; ${scan.fallback ? "partial " : ""}baseline saved, nothing posted`;
+	}
+	if (state.partial && !scan.fallback) {
+		// First full scan after a partial baseline: older matches seen now for the first
+		// time aren't new, so take a complete baseline quietly.
+		await store.baseline(search.id, config, matching.map(toActive), false);
+		return `${scanInfo}; baseline completed, nothing posted`;
 	}
 
-	const known = await store.knownPrices(search.id, entries.map((e) => e.id));
-	const work: { listing: Listing; change?: PriceChange }[] = [];
-	const backfill: typeof entries = [];
-	// Feed is newest first; handle oldest first so the channel reads in order.
-	for (const listing of [...listings].reverse()) {
-		const price = priceOf(listing);
-		if (!known.has(listing.id)) {
-			work.push({ listing });
+	const known = await store.loadAds(search.id);
+	const counts: Counts = { new: 0, changed: 0, left: 0, sent: 0, deferred: 0, failed: 0 };
+
+	// ── Ads in the results ──
+	const prevRanks = matching.map((l) => {
+		const k = known.get(l.id);
+		return k && !k.gone ? k.rank : null;
+	});
+	const renewed = renewedIndexes(prevRanks);
+	const quiet: ActiveAd[] = [];
+	const events: { listing: Listing; headlines: string[]; active: ActiveAd }[] = [];
+	matching.forEach((l, i) => {
+		const k = known.get(l.id);
+		const active = toActive(l, i);
+		const price = active.price;
+		const priceLine =
+			k && k.price !== null && price !== null && price !== k.price ? formatPriceChange({ from: k.price, to: price }) : null;
+		const headlines: string[] = [];
+		if (!k) {
+			headlines.push("🆕 New listing");
+			counts.new++;
+		} else if (k.gone) {
+			headlines.push("🔁 Matches your filters again");
+			if (priceLine) headlines.push(priceLine);
+			counts.changed++;
+		} else {
+			if (renewed.has(i)) headlines.push("🔄 Renewed");
+			if (priceLine) headlines.push(priceLine);
+			if (headlines.length) counts.changed++;
+		}
+		if (headlines.length) events.push({ listing: l, headlines, active });
+		else quiet.push(active);
+	});
+	await store.saveActive(search.id, quiet);
+
+	// Page order is newest first; post oldest first so the channel reads in order.
+	for (const e of events.reverse()) {
+		if (budget.sends >= MAX_SENDS_PER_RUN) {
+			counts.deferred++; // state untouched, so it is detected again next run
 			continue;
 		}
-		const old = known.get(listing.id) ?? null;
-		if (old === null) {
-			// Seen before price tracking existed: store the price, nothing to compare yet.
-			if (price !== null) backfill.push({ id: listing.id, price });
-		} else if (price !== null && price !== old) {
-			work.push({ listing, change: { from: old, to: price } });
-		}
-	}
-	await store.remember(search.id, backfill);
-
-	const counts: Record<Outcome, number> = { sent: 0, filtered: 0, deferred: 0, failed: 0 };
-	for (const { listing, change } of work) {
+		budget.sends++;
 		try {
-			counts[await handleListing(listing, change, search, store, env, budget)]++;
+			await sendListing(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, e.listing, search.id, e.headlines);
+			await store.saveActive(search.id, [e.active]);
+			counts.sent++;
 		} catch (err) {
-			// Not recorded, so it is retried on the next run.
 			counts.failed++;
-			console.error(`[${search.id}] ${listing.id}: ${(err as Error).message}`);
+			console.error(`[${search.id}] ${e.listing.id}: ${(err as Error).message}`);
 		}
 	}
-	const changed = work.filter((w) => w.change).length;
-	return `${listings.length} in feed, ${work.length - changed} new, ${changed} price changes, ` +
-		`${counts.sent} sent, ${counts.filtered} filtered out` +
+
+	// ── Ads that left the results: tracked quietly (no post), so a later return is
+	// reported as "matches again". Only judged on a complete scan. ──
+	if (scan.complete) {
+		const present = new Set(matching.map((l) => l.id));
+		for (const row of known.values()) {
+			if (row.gone || present.has(row.ad_id) || undecided.has(row.ad_id)) continue;
+			// Still listed but now failing a filter checked here: definite.
+			// Absent from the results: wait for a second scan, so a one-off glitch
+			// isn't later reported as "matches again".
+			const missing = nonMatching.has(row.ad_id) ? MISSING_SCANS_BEFORE_GONE : row.missing + 1;
+			if (missing < MISSING_SCANS_BEFORE_GONE) {
+				await store.setMissing(search.id, row.ad_id, missing);
+			} else {
+				counts.left++;
+				await store.markGone(search.id, row.ad_id);
+			}
+		}
+	}
+
+	return `${scanInfo}; ${counts.new} new, ${counts.changed} changed, ${counts.sent} sent, ${counts.left} left quietly` +
 		(counts.deferred ? `, ${counts.deferred} deferred` : "") +
-		(counts.failed ? `, ${counts.failed} failed` : "");
+		(counts.failed ? `, ${counts.failed} failed` : "") +
+		` (${scan.requests} ss.lv requests)`;
 }
 
 export async function runAll(env: MonitorEnv): Promise<void> {
@@ -130,11 +227,12 @@ export async function runAll(env: MonitorEnv): Promise<void> {
 		try {
 			console.log(`[${search.id}] ${await runSearch(search, store, env, budget)}`);
 		} catch (err) {
+			// Nothing was changed for this search; it is retried next run.
 			failures++;
 			console.error(`[${search.id}] ${(err as Error).message}`);
 		}
 	}
-	await store.prune();
+	await store.prune(searches.map((s) => s.id));
 	if (failures === searches.length && searches.length > 0) {
 		throw new Error(`all ${failures} searches failed`);
 	}

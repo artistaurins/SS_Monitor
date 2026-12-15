@@ -1,4 +1,4 @@
-import type { Listing } from "./rss.ts";
+import type { Listing } from "./listing.ts";
 
 export interface Range {
 	min?: number;
@@ -42,7 +42,7 @@ export function parseNumber(value: string | undefined): number | null {
 	return Number.isFinite(n) ? n : null;
 }
 
-function fieldPasses(value: string, filter: FieldFilter): boolean {
+export function fieldPasses(value: string, filter: FieldFilter): boolean {
 	if (typeof filter === "string") return value.toLowerCase().includes(filter.toLowerCase());
 	const n = parseNumber(value);
 	if (n === null) return false;
@@ -64,13 +64,20 @@ export function filterLabels(search: Search): string[] {
  * true / false, or "details" when every field the listing has passes but some
  * filtered field is missing and the ad page has not been read yet.
  */
-export function evaluate(listing: Listing, search: Search, detailsLoaded = false): boolean | "details" {
+export function evaluate(
+	listing: Listing,
+	search: Search,
+	detailsLoaded = false,
+	/** Filter keys already enforced by ss.lv's own filter. */
+	skip: ReadonlySet<string> = new Set(),
+): boolean | "details" {
 	const text = haystack(listing);
 	for (const kw of search.include ?? []) if (!text.includes(kw.toLowerCase())) return false;
 	for (const kw of search.exclude ?? []) if (text.includes(kw.toLowerCase())) return false;
 
 	let missing = false;
 	for (const [label, filter] of Object.entries(search.filters ?? {})) {
+		if (skip.has(label)) continue;
 		const value = listing.fields[resolveLabel(label)];
 		if (value === undefined) {
 			missing = true;
