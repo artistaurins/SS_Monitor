@@ -51,24 +51,6 @@ export function fieldPasses(value: string, filter: FieldFilter): boolean {
 	return true;
 }
 
-export function describeFilter(filter: FieldFilter): string {
-	if (typeof filter === "string") return `wanted "${filter}"`;
-	if (filter.min !== undefined && filter.max !== undefined) return `wanted ${filter.min}–${filter.max}`;
-	return filter.min !== undefined ? `min ${filter.min}` : `max ${filter.max}`;
-}
-
-/**
- * The first filter that the given fields clearly fail, as "Cena 14,500 € (max 12000)",
- * or null if none of the fields that are present fails.
- */
-export function failingFilter(fields: Record<string, string>, search: Search): string | null {
-	for (const [label, filter] of Object.entries(search.filters ?? {})) {
-		const value = fields[resolveLabel(label)] ?? fields[label];
-		if (value !== undefined && !fieldPasses(value, filter)) return `${label} ${value} (${describeFilter(filter)})`;
-	}
-	return null;
-}
-
 function haystack(l: Listing): string {
 	return [l.title, ...Object.values(l.fields)].join(" ").toLowerCase();
 }

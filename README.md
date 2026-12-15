@@ -8,9 +8,10 @@ that matches** each search and posts to a Telegram channel whenever something ha
 | A new matching ad | `🆕 New listing` |
 | The price changed | `📉 Price drop: 52,000 € → 48,000 € (−8%)` or `📈 Price increase: …` |
 | The ad was renewed (moved back to the top) | `🔄 Renewed` |
-| The ad was removed or sold | `❌ Removed or sold (last price …)` |
-| The ad still exists but no longer matches (e.g. price above your limit) | `🚫 No longer matches: Cena 14,500 € (max 12000)` |
-| An ad that stopped matching matches again | `🔁 Matches your filters again` |
+| An ad that had left your results matches again | `🔁 Matches your filters again` |
+
+Ads that are removed, sold or stop matching are not posted. They are tracked quietly, so that a later return can be
+reported.
 
 Each post has the photo, price, list fields, title, search name and link.
 
@@ -22,9 +23,8 @@ matches and posts nothing.
 
 Details:
 - **Renewed**: the results are sorted by date, so an ad that moves above ads that were above it was renewed.
-- **Removed / no longer matches**: an ad must be missing from two complete scans in a row. Its ad page is then
-  opened. ss.lv answers even for removed ads, so a page counts as live only if it still carries that ad's own
-  numeric id and a price.
+- **Left the results**: an ad counts as gone after it is missing from two complete scans in a row. That way a
+  one-off glitch isn't later reported as "matches again".
 
 ## Add or change a search
 
@@ -118,7 +118,7 @@ deploy. To change them, run `npx cf deploy --secrets-file .dev.vars` locally onc
 ## Limits
 
 - Up to 5 result pages (150 ads) per search. If a search has more, new ads and changes are still caught on those
-  pages, but removals are not reported (the scan isn't complete). Narrow the filters if that happens.
+  pages, but ads that leave the results aren't tracked (the scan isn't complete). Narrow the filters if that happens.
 - Each search costs about 4 requests to ss.lv per run. The free plan allows 50 requests per run, shared with ad
   pages (max 6) and Telegram posts (max 10). Keep it to about 5 searches. Posts over the limit go out next run.
 - An event that fails to post is retried every run until it succeeds.

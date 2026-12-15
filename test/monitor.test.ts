@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { evaluate, failingFilter, parseNumber, validateSearches, type Search } from "../src/filter.ts";
+import { evaluate, parseNumber, validateSearches, type Search } from "../src/filter.ts";
 import { renewedIndexes } from "../src/index.ts";
 import { adIdFromLink, adPageFields, decodeEntities, isLiveAdPage, largePhoto, parseAdPage } from "../src/listing.ts";
 import {
@@ -153,13 +153,6 @@ describe("ad pages", () => {
 		const f = adPageFields(parseAdPage(fixture("car-ad.html")));
 		expect(f).toMatchObject({ Gads: "2014 jūnijs", Tilpums: "3.0 dīzelis", Motors: "3.0 dīzelis", Ātrumkārba: "Automāts 7 ātrumi" });
 		expect(f.Nobraukums).toBeUndefined(); // km vs thousand km: not mapped
-	});
-
-	it("explains why an ad no longer matches", () => {
-		const f = adPageFields(parseAdPage(fixture("car-ad.html")));
-		expect(failingFilter(f, search({ filters: AUDI_FILTERS }))).toBe("Gads 2014 jūnijs (wanted 2016–2019)");
-		expect(failingFilter({ ...f, Gads: "2017" }, search({ filters: AUDI_FILTERS }))).toBeNull();
-		expect(failingFilter({ Cena: "14,500 €" }, search({ filters: { Cena: { max: 12000 } } }))).toBe("Cena 14,500 € (max 12000)");
 	});
 });
 
