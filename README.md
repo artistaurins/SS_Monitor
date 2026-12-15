@@ -1,16 +1,30 @@
 # ssMonitor
 
-A Cloudflare Worker that checks ss.lv every 5 minutes for the searches in `searches.json`.
-Each new matching ad is posted to a Telegram channel with its photo, price, details and link.
+A Cloudflare Worker that watches ss.lv every 5 minutes for the searches in `searches.json`. It tracks **every ad
+that matches** each search and posts to a Telegram channel whenever something happens to one of them:
 
-Price changes are posted too. When an ad it has already handled shows up in the feed with a different price (for
-example after the seller renews it), it is posted again with a line like `📉 Price drop: 52,000 € → 48,000 € (−8%)`.
-This happens only if the ad matches the search filters at its new price. A renewal at the same price stays quiet.
-Price changes on ads that don't come back to the newest ~20 are not seen.
+| Event | Message starts with |
+|---|---|
+| A new matching ad | `🆕 New listing` |
+| The price changed | `📉 Price drop: 52,000 € → 48,000 € (−8%)` or `📈 Price increase: …` |
+| The ad was renewed (moved back to the top) | `🔄 Renewed` |
+| The ad was removed or sold | `❌ Removed or sold (last price …)` |
+| The ad still exists but no longer matches (e.g. price above your limit) | `🚫 No longer matches: Cena 14,500 € (max 12000)` |
+| An ad that stopped matching matches again | `🔁 Matches your filters again` |
 
-How it works: for each search it reads the category's RSS feed (`<category url>rss/`, about the 20 newest ads)
-and applies your filters. Ad codes it has already handled are stored in D1. The first run of a new search only
-records what is already listed, so you are not flooded with old ads.
+Each post has the photo, price, list fields, title, search name and link.
+
+How it works: each run opens the category on ss.lv and submits your filters through ss.lv's own filter form, the
+same as filtering on the website. It then reads all result pages and compares them with the previous run, which is
+stored in D1. Before it trusts the results, it checks that ss.lv shows your filter as active. If not, it changes
+nothing and posts nothing. When a search is new, or its filters change, the first run quietly remembers the current
+matches and posts nothing.
+
+Details:
+- **Renewed**: the results are sorted by date, so an ad that moves above ads that were above it was renewed.
+- **Removed / no longer matches**: an ad must be missing from two complete scans in a row. Its ad page is then
+  opened. ss.lv answers even for removed ads, so a page counts as live only if it still carries that ad's own
+  numeric id and a price.
 
 ## Add or change a search
 
@@ -26,18 +40,19 @@ Edit `searches.json`, then redeploy.
 }
 ```
 
-- `url`: open the category on ss.lv (region, city, make/model, "Pārdod") and paste the address. Don't use the
-  site's filter form: filters are applied here instead.
-- `filters`: min/max on any field shown in the list, using the label exactly as ss.lv shows it. The first number
-  in the value is used:
-  - flats: `Ist.` (rooms), `m²`, `Stāvs` (floor; "2/4" → 2), `Cena`
-  - cars: `Gads` (year), `Tilpums` (engine; "2.0D" → 2), `Nobraukums` (mileage, thousand km), `Cena`
-  - other categories: check that category's columns on ss.lv
-- Text filters: give a word instead of a range, e.g. `"Ātrumkārba": "Automāt"` or `"Motors": "dīzel"`. The value
-  must contain that text (case-insensitive). Use a word stem like `dīzel` so that both "dīzelis" and other forms match.
-- Fields that only appear on the ad page, not in the list (e.g. `Motors`, `Ātrumkārba`, `Krāsa`, `Virsbūves tips`):
-  the monitor opens the ad page, but only for ads that already pass the list-column filters. Up to 10 pages are
-  opened per run. The search-form label `Dzinējs` works as another name for `Motors`.
+- `url`: open the category on ss.lv (region/city or make/model, "Pārdod") and paste the address. Don't paste a
+  filtered results address; put the filters in `filters` instead.
+- `filters`: label → range `{ "min": n, "max": n }` or word. Use the labels from ss.lv's **filter form** (the row
+  above the list) or the **list columns**:
+  - flats: `Ist.` / `Istabas` (rooms), `Cena`, `m²` / `Platība`, `Stāvs`, `Sērija`
+  - cars: `Gads` (year), `Tilpums` (engine), `Dzinējs` (engine type, e.g. `"dīzel"`), `Ātrumkārba` (e.g.
+    `"Automāt"`), `Virsbuve`, `Krāsa`, `Cena`, `Nobraukums` (list column, thousand km)
+  - A word filter picks the matching choice in ss.lv's dropdown (`"dīzel"` → "Dīzelis"). An unknown word stops
+    the search with an error that lists ss.lv's choices.
+  - Ranges on dropdowns use ss.lv's values. If a value isn't offered (e.g. engine 2.9), the closest looser choice
+    goes to ss.lv and the exact limit is checked here.
+  - Labels that aren't in the filter form are checked here on each ad, using the list columns, or the ad page if
+    the list doesn't show that field.
 - `include` / `exclude`: keywords (case-insensitive) matched against the title and the fields.
 - `id`: a short unique name, shown in each message. A new id starts a fresh search, seeded silently.
 
@@ -80,11 +95,10 @@ After that first deploy, run `npx cf d1 list`, copy the database ID and pin it i
 (`bindings.d1({ name: "ssmonitor-db", id: "<ID>" })`). That way a later deploy can't create a fresh, empty
 database; a fresh one would re-seed every search silently.
 
-If ss.lv blocks Cloudflare's network, the logs show `RSS fetch failed: HTTP 403` or
-`RSS fetch returned non-RSS content`. Then the monitor has to run somewhere else.
-
 Watch the logs (Workers & Pages → ssmonitor → Logs) for lines like
-`[valmiera-2room] 20 in feed, 1 new, 1 sent, 0 filtered out`.
+`[Audi-A4-2016] 12 results, 12 matching; 1 new, 0 changed, 0 gone, 1 sent (4 ss.lv requests)`.
+`ss.lv did not apply the filter` or `filter results: HTTP …` means that run was skipped for that search and nothing
+was changed.
 
 ## Automatic deploys (GitHub Actions)
 
@@ -103,8 +117,9 @@ deploy. To change them, run `npx cf deploy --secrets-file .dev.vars` locally onc
 
 ## Limits
 
-- Only the newest ~20 ads per feed are visible. More than 20 new ads in one category within 5 minutes means some are
-  missed. That is unlikely for a narrow category.
-- At most 15 notifications and 10 ad-page reads per run (free plan limit of 50 requests). Any extra wait for the next
-  run. Keep it to roughly 10 searches.
-- An ad that fails to send stays pending and is retried every run until it succeeds.
+- Up to 5 result pages (150 ads) per search. If a search has more, new ads and changes are still caught on those
+  pages, but removals are not reported (the scan isn't complete). Narrow the filters if that happens.
+- Each search costs about 4 requests to ss.lv per run. The free plan allows 50 requests per run, shared with ad
+  pages (max 6) and Telegram posts (max 10). Keep it to about 5 searches. Posts over the limit go out next run.
+- An event that fails to post is retried every run until it succeeds.
+- "Renewed" is inferred from the date order of the results. It may need adjusting once real renewals are seen.

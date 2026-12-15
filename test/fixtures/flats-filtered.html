@@ -1,0 +1,563 @@
+<html><body>
+<form id="filter_frm" name="filter_frm" action="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/" method=post>
+	<table cellpadding=1 cellspacing=0 border=0 width="100%" bgcolor="#EEEEEE" style="margin-top:5px;" id="filter_tbl">
+	<tr><td style="padding-bottom:3px;"><table border=0 cellpadding=1 cellspacing=0><tr><td class="filter_name" valign=bottom nowrap>Cena:<br><span id="foptfld_8"><input id="f_o_8_min"  class="filter_txt l50"  type=text name="topt[8][min]" value="">-<input id="f_o_8_max"  class="filter_txt l50"  type=text name="topt[8][max]" value=""></span>&nbsp;</td><td class="filter_name" valign=bottom nowrap>Istabas:<br><span id="foptfld_1"><select onchange="this.form.submit();" class="filter_sel l50" id="f_o_1" name="topt[1][min]"><option value=""></option><option value="1">1</option><option selected value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="Citi">Citi</option></select>-<select onchange="this.form.submit();" class="filter_sel l50" id="f_o_1" name="topt[1][max]"><option value=""></option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="Citi">Citi</option></select></span>&nbsp;</td><td class="filter_name" valign=bottom nowrap>Platība:<br><span id="foptfld_3"><input class="filter_txt l35" id="f_o_3_min" maxlength=6 type=text name="topt[3][min]" value="">-<input id="f_o_3_max" class="filter_txt l35" maxlength=6 type=text name="topt[3][max]" value=""></span>&nbsp;</td><td class="filter_name" valign=bottom nowrap>Stāvs:<br><span id="foptfld_4"><input class="filter_txt l23" id="f_o_4_min" maxlength=2 type=text name="topt[4][min]" value="">-<input id="f_o_4_max" class="filter_txt l23" maxlength=2 type=text name="topt[4][max]" value=""></span>&nbsp;</td><td class="filter_name" valign=bottom nowrap>Sērija:<br><span id="foptfld_6"><select class="filter_sel l85" id="f_o_6"  onchange="this.form.submit();" name="opt[6]"><option value=""></option><option value="67">103.</option><option value="76">Hrušč.</option><option value="77">Priv. m.</option><option value="3616">Renov.</option><option value="75">Staļina</option><option value="3596">Jaun.</option></select></span>&nbsp;</td></tr></table></td><td width="100%" align="right" style="padding-top:14px;"><input class="b s12" style="padding-top:1px;padding-bottom:2px;" type=submit value="Meklēt"></td></tr></table><div class="filter_second_line_dv"><span class="filter_opt_dv">Režīms:<br><noindex><select onchange="go(this[this.selectedIndex].value);" title="Izvēlieties sludinājumu apskatīšanas veidu" class="filter_sel w95">
+				<option selected value="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/">Saraksts</option>
+				<option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/photo/">Albums</option>
+				<option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgQeF4S.html">Karte</option>
+				</select></noindex>
+			</span>
+<span class="filter_opt_dv">Darījuma veids:<br><select name=sid onchange="go(this[this.selectedIndex].value);" class="filter_sel l100"><option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/filter/">Visi</option><option selected value="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/">Pārdod</option><option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/buy/filter/">Pērk</option><option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/hand_over/filter/">Izīrē</option><option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/remove/filter/"> Īrē </option><option value="/lv/real-estate/flats/valmiera-and-reg/valmiera/-other/filter/">Dažādi</option></select></span>
+<span class="filter_opt_dv">Pilsēta, pagasts:<br>
+<select class="filter_sel" style="min-width:144px;max-width:200px;" onchange="go( this[this.selectedIndex].value );">
+<option value="/lv/real-estate/flats/valmiera-and-reg/all/sell/filter/">Visi</option>
+
+<option value="/lv/real-estate/flats/valmiera-and-reg/mazsalaca/sell/filter/">Mazsalaca</option><option value="/lv/real-estate/flats/valmiera-and-reg/rujiena/sell/filter/">Rūjiena</option><option selected value="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/">Valmiera</option><option value="/lv/real-estate/flats/valmiera-and-reg/berzaines-pag/sell/filter/">Bērzaines pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/diklu-pag/sell/filter/">Dikļu pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/kauguru-pag/sell/filter/">Kauguru pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/kocenu-pag/sell/filter/">Kocēnu pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/nauksenu-pag/sell/filter/">Naukšēnu pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/rencenu-pag/sell/filter/">Rencēnu pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/valmieras-pag/sell/filter/">Valmieras pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/vecates-pag/sell/filter/">Vecates pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/vilpulkas-pag/sell/filter/">Vilpulkas pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/zilakalna-pag/sell/filter/">Zilākalna pag.</option><option value="/lv/real-estate/flats/valmiera-and-reg/other/sell/filter/">Cits</option>
+</select></span>
+<span class="filter_opt_dv" style="padding-right:5px;">Iela:<br><input id="f_o_11" class="filter_txt l70" maxlength=70 type=text name="topt[11]" value=""></span></div>
+<table align=center cellpadding=2 cellspacing=0 border=0 width="100%">
+<tr id="head_line">
+	<td class="msg_column" colspan=3 width="70%">
+	<span style="float:left;">&nbsp;Sludinājumi
+</span>
+<span align=right class="msg_column" style="float:right;text-align:right;padding-right:3px;">
+<noindex>
+	<a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4S.html"
+		class=a19>datums</a></noindex></span>
+</td>
+<td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4SFDwT.html" class=a18 title="">Iela</a></noindex></td><td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4SelM=.html" class=a18 title="">Ist.</a></noindex></td><td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4QelM=.html" class=a18 title="">m²</a></noindex></td><td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4XelM=.html" class=a18 title="">Stāvs</a></noindex></td><td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4VelM=.html" class=a18 title="">Sērija</a></noindex></td><td style="border-left:1px #FFFFFF solid;" class="msg_column" nowrap background="https://i.ss.lv/img/pl.gif"><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4bRDwT.html" class=a18>Cena, m2</a></noindex></td><td class="msg_column_td" nowrap><noindex><a rel="nofollow" href="/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/filter/fDgSeF4belM=.html" class=a18 title="">Cena</a></noindex></td></tr>
+	<tr id="tr_58380144"><td class="msga2 pp0"><input type=checkbox id="c58380144" name="mid[]" value="58380144_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/cheef.html" id="im58380144"><img src="https://i.ss.lv/gallery/8/1579/394698/78939450.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58380144" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/cheef.html"><b>Pārdodu saulainu divistabu dzīvokli renovētā mājā, pašā Valmiera</b></a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>K. Baumaņa 9</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>2</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>41</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>2/4</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>Renov.</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>1,171</b> €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b><span class="green bold">48,000</span></b>  €</td>
+	</tr>
+
+	<tr id="tr_57808281"><td class="msga2 pp0"><input type=checkbox id="c57808281" name="mid[]" value="57808281_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/conhn.html" id="im57808281"><img src="https://i.ss.lv/gallery/6/1095/273698/54739567.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57808281" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/conhn.html">Pārdod 2 istabu dzīvokli lieliskā atrašanās vietā 2. Stāvā. 
+
+</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Voldemāra Baloža 2..</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>48</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,354 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">65,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_58377801"><td class="msga2 pp0"><input type=checkbox id="c58377801" name="mid[]" value="58377801_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ahefg.html" id="im58377801"><img src="https://i.ss.lv/gallery/8/1579/394622/78924319.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58377801" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ahefg.html"><b>Piedāvājumā gaišs un mājīgs 2 istabu dzīvoklis 44, 6 m² platībā,</b></a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>G. Apiņa 22</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>2</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>45</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>2/5</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>103.</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>1,267</b> €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b><span class="green bold">57,000</span></b>  €</td>
+	</tr>
+
+	<tr id="tr_58376899"><td class="msga2 pp0"><input type=checkbox id="c58376899" name="mid[]" value="58376899_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/dkogf.html" id="im58376899"><img src="https://i.ss.lv/gallery/8/1579/394594/78918691.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58376899" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/dkogf.html">Pārdodam divistabu dzīvokli renovētā mājā. 
+Ērts plānojums - is</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Beātes 25</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>46</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,087 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">50,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_58376195"><td class="msga2 pp0"><input type=checkbox id="c58376195" name="mid[]" value="58376195_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gboex.html" id="im58376195"><img src="https://i.ss.lv/gallery/8/1579/394570/78913931.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58376195" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gboex.html">Īpašnieks pārdod plašu, gaišu, siltu 4 istabu dzīvokli teicamā s</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Stacijas 12</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>88</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,358 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">119,500</span>  €</td>
+	</tr>
+
+	<tr id="tr_58339934"><td class="msga2 pp0"><input type=checkbox id="c58339934" name="mid[]" value="58339934_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gnnhl.html" id="im58339934"><img src="https://i.ss.lv/gallery/8/1569/392162/78432267.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58339934" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gnnhl.html">Lieliska iespēja iegādāties 2 istabu dzīvokli Valmierā. 
+
+Plān</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Rūpniecības 34</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>46</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,098 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">50,500</span>  €</td>
+	</tr>
+
+	<tr id="tr_57876843"><td class="msga2 pp0"><input type=checkbox id="c57876843" name="mid[]" value="57876843_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bedlbn.html" id="im57876843"><img src="https://i.ss.lv/gallery/8/1523/380581/76116076.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57876843" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bedlbn.html">Pārdod divistabu dzīvokli Valmierā, Stacijas ielā, starp plašu z</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Stacijas 23</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>50</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>3/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,080 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">54,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_57585831"><td class="msga2 pp0"><input type=checkbox id="c57585831" name="mid[]" value="57585831_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bblbln.html" id="im57585831"><img src="https://i.ss.lv/gallery/8/1490/372254/74450747.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57585831" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bblbln.html">Attīstītājs pārdod divistabu dzīvokli jaunā projektā Valmierā, J</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Jāņa Endzelīna 2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>52</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Jaun.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,760 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">91,500</span>  €</td>
+	</tr>
+
+	<tr id="tr_57585902"><td class="msga2 pp0"><input type=checkbox id="c57585902" name="mid[]" value="57585902_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ajdco.html" id="im57585902"><img src="https://i.ss.lv/gallery/8/1545/386130/77225905.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57585902" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ajdco.html">Attīstītājs pārdod divistabu dzīvokli jaunajā projektā Valmierā,</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Jāņa Endzelīna 2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>40</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Jaun.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2,175 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">87,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_58053030"><td class="msga2 pp0"><input type=checkbox id="c58053030" name="mid[]" value="58053030_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/agokp.html" id="im58053030"><img src="https://i.ss.lv/gallery/8/1542/385463/77092458.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58053030" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/agokp.html"><b>Pārdod 2 istabu dzīvokli 43, 2 m² platībā pašā Valmieras pilsēta</b></a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>Diakonāta 3</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>2</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>43</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>3/5</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>Renov.</b></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b>1,279</b> €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><b><span class="green bold">55,000</span></b>  €</td>
+	</tr>
+
+	<tr id="tr_58352240"><td class="msga2 pp0"><input type=checkbox id="c58352240" name="mid[]" value="58352240_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ecfdb.html" id="im58352240"><img src="https://i.ss.lv/gallery/8/1576/393888/78777512.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58352240" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ecfdb.html">Pārdod divistabu dzīvokli lieliskā atrašanās vietā Valmieras cen</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Ziemeļu 4</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>43</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1/2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,023 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">44,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_58260060"><td class="msga2 pp0"><input type=checkbox id="c58260060" name="mid[]" value="58260060_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bbxohh.html" id="im58260060"><img src="https://i.ss.lv/gallery/8/1566/391316/78263032.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58260060" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bbxohh.html">Pārdod divistabu dzīvokli jaunā projektā Valmierā, Ķieģeļu ielā </a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Ķieģeļu 17</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>58</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1/4</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Jaun.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,704 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">98,850</span>  €</td>
+	</tr>
+
+	<tr id="tr_58331654"><td class="msga2 pp0"><input type=checkbox id="c58331654" name="mid[]" value="58331654_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/hioem.html" id="im58331654"><img src="https://i.ss.lv/gallery/8/1574/393323/78664486.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58331654" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/hioem.html">Pārdošanā divistabu dzīvoklis 54, 8 m² platībā, kas atrodas ēkas</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Rūpniecības 25</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>55</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>942 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">51,800</span>  €</td>
+	</tr>
+
+	<tr id="tr_58324003"><td class="msga2 pp0"><input type=checkbox id="c58324003" name="mid[]" value="58324003_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bbhmb.html" id="im58324003"><img src="https://i.ss.lv/gallery/8/1573/393098/78619467.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58324003" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bbhmb.html">Pārdodu ekonomisku gan uzturēšanā gan cenā divistabu dzīvokli ot</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Pleskavas 3</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>46</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>22/2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Staļina</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>867 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">39,900</span>  €</td>
+	</tr>
+
+	<tr id="tr_58320244"><td class="msga2 pp0"><input type=checkbox id="c58320244" name="mid[]" value="58320244_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/dbolk.html" id="im58320244"><img src="https://i.ss.lv/gallery/8/1572/392991/78598003.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58320244" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/dbolk.html">Pārdošanā silts, gaišs un mājīgs divu istabu dzīvoklis Valmierā.</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Voldemāra Baloža 7..</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>46</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4/4</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>103.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,474 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">67,800</span>  €</td>
+	</tr>
+
+	<tr id="tr_58267896"><td class="msga2 pp0"><input type=checkbox id="c58267896" name="mid[]" value="58267896_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ajkcx.html" id="im58267896"><img src="https://i.ss.lv/gallery/8/1567/391541/78308093.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58267896" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ajkcx.html">Par samazinātu cenu pārdod plašu, saulainu divistabu dzīvokli (5</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>V. Baloža 20</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>56</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>884 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">49,500</span>  €</td>
+	</tr>
+
+	<tr id="tr_58309445"><td class="msga2 pp0"><input type=checkbox id="c58309445" name="mid[]" value="58309445_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ixxke.html" id="im58309445"><img src="https://i.ss.lv/gallery/8/1571/392706/78541106.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58309445" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/ixxke.html">Pārdod dzīvokli Valmierā – ar plašu skatu uz Gaujas pusi. 
+Pārd</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Nākotnes 1</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>41</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Hrušč.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,049 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">43,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_57818475"><td class="msga2 pp0"><input type=checkbox id="c57818475" name="mid[]" value="57818475_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bioni.html" id="im57818475"><img src="https://i.ss.lv/gallery/8/1570/392452/78490286.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57818475" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/bioni.html">Dzīvoklis ar trijām atsevišķām istabām, atsevišķi vannas istabu </a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Annas 8</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>3</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>60</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,400 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">84,000</span>  €</td>
+	</tr>
+
+	<tr id="tr_58196555"><td class="msga2 pp0"><input type=checkbox id="c58196555" name="mid[]" value="58196555_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gollo.html" id="im58196555"><img src="https://i.ss.lv/gallery/8/1515/378706/75741141.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_58196555" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/gollo.html">Ērta plānojuma divistabu dzīvoklis Valmierā, Rubenes ielā, pilsē</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Rubenes 34</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>54</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>4/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,139 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">61,500</span>  €</td>
+	</tr>
+
+	<tr id="tr_57700421"><td class="msga2 pp0"><input type=checkbox id="c57700421" name="mid[]" value="57700421_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/cidoe.html" id="im57700421"><img src="https://i.ss.lv/gallery/8/1568/391944/78388735.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57700421" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/cidoe.html">Pārdošanā gaišs un silts divu istabu dzīvoklis Valmierā. 
+
+Dzī</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Stacijas 27</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>46</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Hrušč.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,063 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">48,900</span>  €</td>
+	</tr>
+
+	<tr id="tr_57828084"><td class="msga2 pp0"><input type=checkbox id="c57828084" name="mid[]" value="57828084_14676_0"></td><td class="msga2"><a href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/edgem.html" id="im57828084"><img src="https://i.ss.lv/gallery/8/1517/379188/75837462.th2.jpg" alt="" class="isfoto foto_list"></a></td><td class=msg2><div class=d1><a id="dm_57828084" class="am" href="/msg/lv/real-estate/flats/valmiera-and-reg/valmiera/edgem.html">Pārdošanā mājīgs un gaišs divu istabu dzīvoklis pašā Valmieras c</a></div></td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Georga Apiņa 10</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>2</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>55</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>5/5</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>Renov.</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				>1,325 €</td>
+			<td class="msga2-o pp6"  nowrap c=1
+				
+				><span class="green bold">72,900</span>  €</td>
+	</tr>
+
+	<tr id="tr_bnr_712" style="display:none;"><td colspan=12 align=center>
+	
+	<div id="div_bnr_712" align=center></div>
+	
+	
+	</td></tr>
+	</table><br>
+	<table border=0 width="100%" cellpadding=2 cellspacing=0><tr>
+	<td width="40%" nowrap title="Parādīt izvēlētos sludinājumus" class=td7><noindex><a rel="nofollow" id="show_selected_a" class=td15 href="/lv/show-selected/fDgReF4S.html" >Parādīt izvēlētos sludinājumus</a></noindex> <span id="sel_cnt_obj" class=td15></span></td>
+	<td width="20%" align=center rowspan=4 valign=center><input type=button class=b  value="Izvietot sludinājumu"></td>
+	<td width="40%" align=right class=td7>&nbsp;</td>
+	</tr>
+	
+	<tr><td class=td7><noindex><a rel="nofollow" id="a_fav_sel" style="display:none;" class="a9a" href="javascript:;" >Pievienot izvēlētos Memo</a></noindex></td></tr>
+	<tr><td class=td7 valign=top><a id="clear_selected_a" style="display:none;" class=a9a href="javascript:;" >Notīrīt atzīmētos</a></td></tr>
+	</table><br>
+	
+	
+	
+	
+	<br></form>
+
+</body></html>

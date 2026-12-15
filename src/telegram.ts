@@ -1,4 +1,4 @@
-import type { Listing } from "./rss.ts";
+import type { Listing } from "./listing.ts";
 
 const CAPTION_LIMIT = 1024;
 
@@ -14,7 +14,7 @@ export interface PriceChange {
 	to: number;
 }
 
-const fmtPrice = (n: number) => `${n.toLocaleString("en-US")} €`;
+export const fmtPrice = (n: number) => `${n.toLocaleString("en-US")} €`;
 
 export function formatPriceChange(change: PriceChange): string {
 	const down = change.to < change.from;
@@ -23,7 +23,11 @@ export function formatPriceChange(change: PriceChange): string {
 		(pct ? ` (${down ? "−" : "+"}${pct}%)` : "");
 }
 
-export function formatCaption(listing: Listing, searchId: string, change?: PriceChange): string {
+/**
+ * Caption: optional headline lines (what happened, in bold), price and fields,
+ * title, search name and link.
+ */
+export function formatCaption(listing: Listing, searchId: string, headlines: string[] = []): string {
 	const price = PRICE_LABELS.map((k) => listing.fields[k]).find(Boolean);
 	const details = Object.entries(listing.fields)
 		.filter(([k]) => !PRICE_LABELS.includes(k))
@@ -33,7 +37,7 @@ export function formatCaption(listing: Listing, searchId: string, change?: Price
 	const summary = [price ? `<b>${escapeHtml(price)}</b>` : null, details ? escapeHtml(details) : null]
 		.filter(Boolean)
 		.join(" — ");
-	const head = change ? `<b>${escapeHtml(formatPriceChange(change))}</b>\n${summary}` : summary;
+	const head = [...headlines.map((h) => `<b>${escapeHtml(h)}</b>`), summary].filter(Boolean).join("\n");
 	const tail = `🔎 ${escapeHtml(searchId)}\n${escapeHtml(listing.link)}`;
 
 	// Trim the title so the whole caption fits Telegram's limit.
@@ -77,9 +81,9 @@ export async function sendListing(
 	chatId: string,
 	listing: Listing,
 	searchId: string,
-	change?: PriceChange,
+	headlines: string[] = [],
 ): Promise<void> {
-	const caption = formatCaption(listing, searchId, change);
+	const caption = formatCaption(listing, searchId, headlines);
 	if (listing.photo) {
 		const r = await call(token, "sendPhoto", { chat_id: chatId, photo: listing.photo, caption, parse_mode: "HTML" });
 		if (r.ok) return;
