@@ -81,6 +81,21 @@ If ss.lv blocks Cloudflare's network, the logs show `RSS fetch failed: HTTP 403`
 Watch the logs (Workers & Pages → ssmonitor → Logs) for lines like
 `[valmiera-2room] 20 in feed, 1 new, 1 sent, 0 filtered out`.
 
+## Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy.yml` runs the type check, unit tests, build and a dry-run deploy on every pull request
+and every push to `main`. Pushes to `main` then deploy to Cloudflare. So editing `searches.json` on GitHub (or
+pushing a change) is enough; there's no need to run `cf deploy` yourself.
+
+It needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: create it at dash.cloudflare.com → My Profile → API Tokens → Create Token → the
+  **Edit Cloudflare Workers** template. Add the permission **Account → D1 → Edit** and limit it to your account.
+- `CLOUDFLARE_ACCOUNT_ID`: shown on the Workers & Pages overview page in the dashboard.
+
+The Telegram token and chat ID are not needed in GitHub. They are stored on the Worker and carried over by each
+deploy. To change them, run `npx cf deploy --secrets-file .dev.vars` locally once.
+
 ## Limits
 
 - Only the newest ~20 ads per feed are visible. More than 20 new ads in one category within 5 minutes means some are
