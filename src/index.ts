@@ -58,18 +58,31 @@ export function renewedIndexes(prevRanks: (number | null)[]): Set<number> {
 	return out;
 }
 
-/** Checks filters ss.lv could not apply; may read the ad page for fields the list lacks. */
-async function passesLocal(l: Listing, search: Search, skip: ReadonlySet<string>, budget: Budget): Promise<boolean | "deferred"> {
+/**
+ * Checks filters ss.lv did not apply. Fields the list lacks come from the ad page,
+ * read once per ad and cached.
+ */
+async function passesLocal(
+	l: Listing,
+	search: Search,
+	skip: ReadonlySet<string>,
+	store: Store,
+	budget: Budget,
+): Promise<boolean | "deferred"> {
 	let verdict = evaluate(l, search, false, skip);
 	if (verdict !== "details") return verdict;
-	if (budget.adPages >= MAX_AD_PAGES_PER_RUN) return "deferred";
-	budget.adPages++;
-	const details = await fetchAdDetails(l.link, l.numId);
-	if (!details) return false;
-	const extra = adPageFields(details);
+	let details = await store.getDetails(l.id);
+	if (!details) {
+		if (budget.adPages >= MAX_AD_PAGES_PER_RUN) return "deferred";
+		budget.adPages++;
+		const fetched = await fetchAdDetails(l.link, l.numId);
+		if (!fetched) return false;
+		details = adPageFields(fetched);
+		await store.saveDetails(l.id, details);
+	}
 	for (const key of Object.keys(search.filters ?? {})) {
 		const label = resolveLabel(key);
-		if (l.fields[label] === undefined && extra[label] !== undefined) l.fields[label] = extra[label];
+		if (l.fields[label] === undefined && details[label] !== undefined) l.fields[label] = details[label];
 	}
 	verdict = evaluate(l, search, true, skip);
 	return verdict === true;
@@ -92,12 +105,15 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 	const nonMatching = new Set<string>();
 	const undecided = new Set<string>();
 	for (const l of scan.listings) {
-		const r = await passesLocal(l, search, skip, budget);
+		const r = await passesLocal(l, search, skip, store, budget);
 		if (r === true) matching.push(l);
 		else if (r === "deferred") undecided.add(l.id);
 		else nonMatching.add(l.id);
 	}
-	const scanInfo = `${scan.listings.length} results${scan.complete ? "" : " (incomplete)"}, ${matching.length} matching`;
+	const scanInfo =
+		(scan.fallback ? `FALLBACK (${scan.fallback}), newest category pages: ` : "") +
+		`${scan.listings.length} results${scan.complete ? "" : " (incomplete)"}, ${matching.length} matching` +
+		(undecided.size ? `, ${undecided.size} undecided` : "");
 
 	// A new search, or changed filters: remember the current matches without posting.
 	const config = JSON.stringify({
@@ -107,6 +123,8 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 		exclude: search.exclude ?? [],
 	});
 	if ((await store.searchConfig(search.id)) !== config) {
+		// The baseline must hold every match; a fallback scan only sees the newest pages.
+		if (scan.fallback) return `${scanInfo}; baseline postponed until ss.lv applies the filter`;
 		await store.baseline(search.id, config, matching.map(toActive));
 		return `${scanInfo}; baseline saved, nothing posted`;
 	}

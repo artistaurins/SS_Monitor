@@ -22,6 +22,11 @@ nothing and posts nothing. When a search is new, or its filters change, the firs
 matches and posts nothing.
 
 Details:
+- **Fallback**: if ss.lv won't apply the filter (it sometimes keeps redirecting), the monitor reads the newest
+  5 category pages instead and checks every filter itself. Fields the list doesn't show, such as gearbox, come from
+  each ad's page; each page is read once and cached. New ads, price changes and renewals are still caught. Ads
+  leaving the results aren't tracked in that mode, and a new search's first run waits for the real filter. The log
+  line then starts with `FALLBACK (…)`.
 - **Renewed**: the results are sorted by date, so an ad that moves above ads that were above it was renewed.
 - **Left the results**: an ad counts as gone after it is missing from two complete scans in a row. That way a
   one-off glitch isn't later reported as "matches again".
@@ -97,8 +102,8 @@ database; a fresh one would re-seed every search silently.
 
 Watch the logs (Workers & Pages → ssmonitor → Logs) for lines like
 `[Audi-A4-2016] 12 results, 12 matching; 1 new, 0 changed, 0 gone, 1 sent (4 ss.lv requests)`.
-`ss.lv did not apply the filter` or `filter results: HTTP …` means that run was skipped for that search and nothing
-was changed.
+A line starting with `FALLBACK (…)` means ss.lv wouldn't apply the filter that run and the newest pages were used
+instead (see above). An error line means that search was skipped that run and nothing was changed.
 
 ## Automatic deploys (GitHub Actions)
 

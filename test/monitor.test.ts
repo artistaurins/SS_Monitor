@@ -246,3 +246,74 @@ describe("validateSearches", () => {
 		expect(() => validateSearches([{ id: "a", url: "https://www.ss.lv/", filters: { Gads: { from: 1 } } }])).toThrow(/filter "Gads"/);
 	});
 });
+
+describe("scanSearch against a fake ss.lv", () => {
+	type Step = (url: string, init: RequestInit) => Response | undefined;
+	const html = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html" } });
+	const redirect = (to: string, cookie?: string) => {
+		const h = new Headers({ location: to });
+		if (cookie) h.append("set-cookie", `${cookie}; path=/`);
+		return new Response(null, { status: 302, headers: h });
+	};
+	async function withFetch<T>(step: Step, fn: () => Promise<T>): Promise<{ result: T; calls: string[] }> {
+		const calls: string[] = [];
+		const real = globalThis.fetch;
+		globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+			const url = String(input);
+			calls.push(`${init.method ?? "GET"} ${url.replace(FLATS_URL, "/")}`);
+			const res = step(url, init);
+			if (!res) throw new Error(`unexpected request ${url}`);
+			return res;
+		}) as typeof fetch;
+		try {
+			return { result: await fn(), calls };
+		} finally {
+			globalThis.fetch = real;
+		}
+	}
+	const flatsSearch = search({ id: "f", url: FLATS_URL, filters: { "Ist.": { min: 2 } } });
+
+	it("uses ss.lv's filter when it works", async () => {
+		let gets = 0;
+		const { result, calls } = await withFetch((url, init) => {
+			if (url === FLATS_URL) return html(fixture("flats-category.html"));
+			if (url === FLATS_URL + "filter/" && init.method === "POST") return redirect(FLATS_URL + "filter/", "PHPSESSID=abc");
+			if (url === FLATS_URL + "filter/") {
+				expect(String((init.headers as Record<string, string>).Cookie)).toContain("PHPSESSID=abc");
+				return ++gets === 1 ? redirect(FLATS_URL, "sid=1") : html(fixture("flats-filtered.html"));
+			}
+		}, () => import("../src/sslv.ts").then((m) => m.scanSearch(flatsSearch, 5)));
+		expect(result.fallback).toBeUndefined();
+		expect(result.listings).toHaveLength(21);
+		expect(result.complete).toBe(true);
+		expect(result.siteFilter.handled.has("Ist.")).toBe(true);
+		expect(calls).toEqual(["GET /", "POST /filter/", "GET /filter/", "GET /filter/"]);
+	});
+
+	it("falls back to the category pages when /filter/ keeps redirecting", async () => {
+		const { result } = await withFetch((url, init) => {
+			if (url === FLATS_URL) return html(fixture("flats-category.html"));
+			if (url === FLATS_URL + "filter/") return init.method === "POST" ? redirect(FLATS_URL + "filter/") : redirect(FLATS_URL, "sid=x");
+		}, () => import("../src/sslv.ts").then((m) => m.scanSearch(flatsSearch, 5)));
+		expect(result.fallback).toMatch(/HTTP 302/);
+		expect(result.complete).toBe(false); // never judge absences in fallback
+		expect(result.siteFilter.handled.size).toBe(0); // every filter checked locally
+		expect(result.listings).toHaveLength(25);
+	});
+
+	it("falls back when ss.lv answers but ignores the filter", async () => {
+		const { result } = await withFetch((url, init) => {
+			if (url === FLATS_URL) return html(fixture("flats-category.html"));
+			if (url === FLATS_URL + "filter/") return init.method === "POST" ? redirect(FLATS_URL + "filter/") : html(fixture("flats-category.html"));
+		}, () => import("../src/sslv.ts").then((m) => m.scanSearch(flatsSearch, 5)));
+		expect(result.fallback).toMatch(/did not apply/);
+	});
+
+	it("still fails on configuration errors instead of falling back", async () => {
+		await expect(
+			withFetch((url) => (url === AUDI_URL ? html(fixture("audi-category.html")) : undefined), () =>
+				import("../src/sslv.ts").then((m) => m.scanSearch(search({ url: AUDI_URL, filters: { Dzinējs: "elektro" } }), 5)),
+			),
+		).rejects.toThrow(/not one of ss.lv's choices/);
+	});
+});

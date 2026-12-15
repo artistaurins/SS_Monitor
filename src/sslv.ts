@@ -257,6 +257,12 @@ export interface Scan {
 	complete: boolean;
 	siteFilter: SiteFilter;
 	requests: number;
+	/**
+	 * Set when ss.lv would not apply the filter and the newest category pages were
+	 * read instead, with every filter checked locally. Then the scan never counts as
+	 * complete, so no ad is treated as having left the results.
+	 */
+	fallback?: string;
 }
 
 export function categoryUrl(url: string): string {
@@ -273,10 +279,14 @@ const encodeForm = (data: Record<string, string>) =>
 		.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
 		.join("&");
 
+/** ss.lv's own filter flow failed (as opposed to a config error). */
+export class FilterUnavailable extends Error {}
+
 /**
  * Load every ad matching the search, using ss.lv's own filter: open the category
  * (session + form), POST the filter, then open /filter/ until it answers 200 (the
  * first visit only sets a cookie and redirects). Verifies the filter was applied.
+ * If ss.lv won't apply it, falls back to the newest category pages, filtered locally.
  */
 export async function scanSearch(search: Search, maxPages: number): Promise<Scan> {
 	const session = new Session();
@@ -289,19 +299,16 @@ export async function scanSearch(search: Search, maxPages: number): Promise<Scan
 
 	let resultsUrl = base;
 	let html = firstHtml;
+	let fallback: string | undefined;
 	if (Object.keys(siteFilter.data).length > 0) {
-		resultsUrl = base + "filter/";
-		const post = await session.request(resultsUrl, { method: "POST", body: encodeForm(siteFilter.data), referer: base });
-		await post.text();
-		if (post.status !== 302 && post.status !== 200) throw new Error(`filter POST: HTTP ${post.status}`);
-		let res: Response | null = null;
-		for (let i = 0; i < 4; i++) {
-			res = await session.request(resultsUrl, { referer: resultsUrl });
-			html = await res.text();
-			if (res.status === 200) break;
+		try {
+			html = await applySiteFilter(session, base, siteFilter.data);
+			resultsUrl = base + "filter/";
+		} catch (err) {
+			if (!(err instanceof FilterUnavailable)) throw err;
+			fallback = err.message;
+			html = firstHtml;
 		}
-		if (!res || res.status !== 200) throw new Error(`filter results: HTTP ${res?.status}`);
-		assertFilterApplied(html, siteFilter.data);
 	}
 
 	const listings = parseListingRows(html, resultsUrl);
@@ -314,5 +321,36 @@ export async function scanSearch(search: Search, maxPages: number): Promise<Scan
 	}
 	// The same ad can show on two pages if the list shifts while paging.
 	const unique = [...new Map(listings.map((l) => [l.id, l])).values()];
+	if (fallback) {
+		return {
+			listings: unique,
+			complete: false,
+			siteFilter: { data: {}, handled: new Set(), local: Object.keys(search.filters ?? {}) },
+			requests: session.requests,
+			fallback,
+		};
+	}
 	return { listings: unique, complete: pages.total <= maxPages, siteFilter, requests: session.requests };
+}
+
+/** POST the filter and read the results page; throws FilterUnavailable if ss.lv won't apply it. */
+async function applySiteFilter(session: Session, base: string, data: Record<string, string>): Promise<string> {
+	const resultsUrl = base + "filter/";
+	const post = await session.request(resultsUrl, { method: "POST", body: encodeForm(data), referer: base });
+	await post.text();
+	if (post.status !== 302 && post.status !== 200) throw new FilterUnavailable(`filter POST: HTTP ${post.status}`);
+	let res: Response | null = null;
+	let html = "";
+	for (let i = 0; i < 3; i++) {
+		res = await session.request(resultsUrl, { referer: resultsUrl });
+		html = await res.text();
+		if (res.status === 200) break;
+	}
+	if (!res || res.status !== 200) throw new FilterUnavailable(`filter results: HTTP ${res?.status}`);
+	try {
+		assertFilterApplied(html, data);
+	} catch (err) {
+		throw new FilterUnavailable((err as Error).message);
+	}
+	return html;
 }

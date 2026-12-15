@@ -17,6 +17,13 @@ const SCHEMA = [
 		gone INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (search_id, ad_id)
 	)`,
+	// Ad page fields (gearbox, engine type, …) for filters the list can't check; they
+	// don't change, so each ad page is read once.
+	`CREATE TABLE IF NOT EXISTS ad_details (
+		ad_id TEXT PRIMARY KEY,
+		fields TEXT NOT NULL,
+		fetched_at INTEGER NOT NULL
+	)`,
 	`CREATE TABLE IF NOT EXISTS tracked_searches (
 		search_id TEXT PRIMARY KEY,
 		config TEXT NOT NULL,
@@ -26,6 +33,7 @@ const SCHEMA = [
 
 /** Ads that left the results are forgotten after this long. */
 const GONE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const DETAILS_RETENTION_MS = 120 * 24 * 60 * 60 * 1000;
 
 export interface AdRow {
 	ad_id: string;
@@ -105,6 +113,21 @@ export class Store {
 		);
 	}
 
+	async getDetails(adId: string): Promise<Record<string, string> | null> {
+		const row = await this.db.prepare("SELECT fields FROM ad_details WHERE ad_id = ?").bind(adId).first<{ fields: string }>();
+		return row ? (JSON.parse(row.fields) as Record<string, string>) : null;
+	}
+
+	async saveDetails(adId: string, fields: Record<string, string>): Promise<void> {
+		await this.db
+			.prepare(
+				`INSERT INTO ad_details (ad_id, fields, fetched_at) VALUES (?, ?, ?)
+				 ON CONFLICT (ad_id) DO UPDATE SET fields = excluded.fields, fetched_at = excluded.fetched_at`,
+			)
+			.bind(adId, JSON.stringify(fields), Date.now())
+			.run();
+	}
+
 	async setMissing(searchId: string, adId: string, missing: number): Promise<void> {
 		await this.db
 			.prepare("UPDATE ads SET missing = ? WHERE search_id = ? AND ad_id = ?")
@@ -126,6 +149,7 @@ export class Store {
 			this.db.prepare(`DELETE FROM ads WHERE search_id NOT IN (${placeholders})`).bind(...activeSearchIds),
 			this.db.prepare(`DELETE FROM tracked_searches WHERE search_id NOT IN (${placeholders})`).bind(...activeSearchIds),
 			this.db.prepare("DELETE FROM ads WHERE gone = 1 AND last_seen < ?").bind(Date.now() - GONE_RETENTION_MS),
+			this.db.prepare("DELETE FROM ad_details WHERE fetched_at < ?").bind(Date.now() - DETAILS_RETENTION_MS),
 		]);
 	}
 }
