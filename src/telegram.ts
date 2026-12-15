@@ -9,16 +9,31 @@ export function escapeHtml(s: string): string {
 /** Fields shown in the summary line, in order; everything else is listed below it. */
 const PRICE_LABELS = ["Cena"];
 
-export function formatCaption(listing: Listing, searchId: string): string {
+export interface PriceChange {
+	from: number;
+	to: number;
+}
+
+const fmtPrice = (n: number) => `${n.toLocaleString("en-US")} €`;
+
+export function formatPriceChange(change: PriceChange): string {
+	const down = change.to < change.from;
+	const pct = Math.round((Math.abs(change.to - change.from) / change.from) * 100);
+	return `${down ? "📉 Price drop" : "📈 Price increase"}: ${fmtPrice(change.from)} → ${fmtPrice(change.to)}` +
+		(pct ? ` (${down ? "−" : "+"}${pct}%)` : "");
+}
+
+export function formatCaption(listing: Listing, searchId: string, change?: PriceChange): string {
 	const price = PRICE_LABELS.map((k) => listing.fields[k]).find(Boolean);
 	const details = Object.entries(listing.fields)
 		.filter(([k]) => !PRICE_LABELS.includes(k))
 		.map(([k, v]) => `${k} ${v}`)
 		.join(" · ");
 
-	const head = [price ? `<b>${escapeHtml(price)}</b>` : null, details ? escapeHtml(details) : null]
+	const summary = [price ? `<b>${escapeHtml(price)}</b>` : null, details ? escapeHtml(details) : null]
 		.filter(Boolean)
 		.join(" — ");
+	const head = change ? `<b>${escapeHtml(formatPriceChange(change))}</b>\n${summary}` : summary;
 	const tail = `🔎 ${escapeHtml(searchId)}\n${escapeHtml(listing.link)}`;
 
 	// Trim the title so the whole caption fits Telegram's limit.
@@ -57,8 +72,14 @@ async function call(token: string, method: string, payload: Record<string, unkno
 	return { ok: false, description: "rate limited" };
 }
 
-export async function sendListing(token: string, chatId: string, listing: Listing, searchId: string): Promise<void> {
-	const caption = formatCaption(listing, searchId);
+export async function sendListing(
+	token: string,
+	chatId: string,
+	listing: Listing,
+	searchId: string,
+	change?: PriceChange,
+): Promise<void> {
+	const caption = formatCaption(listing, searchId, change);
 	if (listing.photo) {
 		const r = await call(token, "sendPhoto", { chat_id: chatId, photo: listing.photo, caption, parse_mode: "HTML" });
 		if (r.ok) return;

@@ -3,6 +3,11 @@
 A Cloudflare Worker that checks ss.lv every 5 minutes for the searches in `searches.json`.
 Each new matching ad is posted to a Telegram channel with its photo, price, details and link.
 
+Price changes are posted too. When an ad it has already handled shows up in the feed with a different price (for
+example after the seller renews it), it is posted again with a line like `📉 Price drop: 52,000 € → 48,000 € (−8%)`.
+This happens only if the ad matches the search filters at its new price. A renewal at the same price stays quiet.
+Price changes on ads that don't come back to the newest ~20 are not seen.
+
 How it works: for each search it reads the category's RSS feed (`<category url>rss/`, about the 20 newest ads)
 and applies your filters. Ad codes it has already handled are stored in D1. The first run of a new search only
 records what is already listed, so you are not flooded with old ads.

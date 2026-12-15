@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { evaluate, matches, parseNumber, validateSearches, type Search } from "../src/filter.ts";
 import { adIdFromLink, decodeEntities, parseAdPage, parseFeed, rssUrl } from "../src/rss.ts";
-import { formatCaption } from "../src/telegram.ts";
+import { formatCaption, formatPriceChange } from "../src/telegram.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
@@ -151,5 +151,22 @@ describe("ad page filters", () => {
 	it("rejects malformed filters", () => {
 		expect(() => validateSearches([{ id: "a", url: "https://www.ss.lv/", filters: { Gads: { from: 1 } } }])).toThrow(/filter "Gads"/);
 		expect(() => validateSearches([{ id: "a", url: "https://www.ss.lv/", filters: { Motors: "" } }])).toThrow(/filter "Motors"/);
+	});
+});
+
+describe("price change captions", () => {
+	const ad = parseFeed(fixture("flats.xml")).find((l) => l.id === "cheef")!;
+
+	it("formats drops and increases", () => {
+		expect(formatPriceChange({ from: 52000, to: 48000 })).toBe("📉 Price drop: 52,000 € → 48,000 € (−8%)");
+		expect(formatPriceChange({ from: 9000, to: 9500 })).toBe("📈 Price increase: 9,000 € → 9,500 € (+6%)");
+	});
+
+	it("puts the change line first and keeps the rest", () => {
+		const c = formatCaption(ad, "valmiera-2room", { from: 52000, to: 48000 });
+		expect(c.split("\n")[0]).toBe("<b>📉 Price drop: 52,000 € → 48,000 € (−8%)</b>");
+		expect(c.split("\n")[1].startsWith("<b>48,000 €</b>")).toBe(true);
+		expect(c.endsWith(ad.link)).toBe(true);
+		expect(formatCaption(ad, "s")).not.toContain("Price");
 	});
 });

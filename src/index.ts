@@ -1,8 +1,8 @@
 import searchesJson from "../searches.json";
-import { evaluate, filterLabels, validateSearches, type Search } from "./filter.ts";
+import { evaluate, filterLabels, parseNumber, validateSearches, type Search } from "./filter.ts";
 import { fetchAdDetails, fetchFeed, type Listing } from "./rss.ts";
 import { Store } from "./store.ts";
-import { sendListing } from "./telegram.ts";
+import { sendListing, type PriceChange } from "./telegram.ts";
 
 /**
  * Free-plan Workers allow 50 outgoing requests per run. Each search costs one
@@ -28,7 +28,19 @@ interface Budget {
 
 type Outcome = "sent" | "filtered" | "deferred" | "failed";
 
-async function handleListing(listing: Listing, search: Search, store: Store, env: MonitorEnv, budget: Budget): Promise<Outcome> {
+export function priceOf(listing: Listing): number | null {
+	return parseNumber(listing.fields.Cena);
+}
+
+async function handleListing(
+	listing: Listing,
+	change: PriceChange | undefined,
+	search: Search,
+	store: Store,
+	env: MonitorEnv,
+	budget: Budget,
+): Promise<Outcome> {
+	const entry = { id: listing.id, price: priceOf(listing) };
 	let verdict = evaluate(listing, search);
 
 	if (verdict === "details") {
@@ -46,42 +58,60 @@ async function handleListing(listing: Listing, search: Search, store: Store, env
 	}
 
 	if (verdict !== true) {
-		await store.markSeen(search.id, [listing.id]);
+		await store.remember(search.id, [entry]);
 		return "filtered";
 	}
 	if (budget.sends >= MAX_SENDS_PER_RUN) return "deferred";
 	budget.sends++;
-	await sendListing(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, listing, search.id);
-	await store.markSeen(search.id, [listing.id]);
+	await sendListing(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, listing, search.id, change);
+	await store.remember(search.id, [entry]);
 	return "sent";
 }
 
 async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: Budget): Promise<string> {
 	const listings = await fetchFeed(search.url);
-	const ids = listings.map((l) => l.id);
+	const entries = listings.map((l) => ({ id: l.id, price: priceOf(l) }));
 
 	if (!(await store.isInitialized(search.id))) {
 		// First run: remember what is already listed, notify nothing.
-		await store.markSeen(search.id, ids);
+		await store.remember(search.id, entries);
 		await store.markInitialized(search.id);
-		return `seeded ${ids.length} existing ads`;
+		return `seeded ${entries.length} existing ads`;
 	}
 
-	const seen = await store.seenIds(search.id, ids);
+	const known = await store.knownPrices(search.id, entries.map((e) => e.id));
+	const work: { listing: Listing; change?: PriceChange }[] = [];
+	const backfill: typeof entries = [];
 	// Feed is newest first; handle oldest first so the channel reads in order.
-	const fresh: Listing[] = listings.filter((l) => !seen.has(l.id)).reverse();
+	for (const listing of [...listings].reverse()) {
+		const price = priceOf(listing);
+		if (!known.has(listing.id)) {
+			work.push({ listing });
+			continue;
+		}
+		const old = known.get(listing.id) ?? null;
+		if (old === null) {
+			// Seen before price tracking existed: store the price, nothing to compare yet.
+			if (price !== null) backfill.push({ id: listing.id, price });
+		} else if (price !== null && price !== old) {
+			work.push({ listing, change: { from: old, to: price } });
+		}
+	}
+	await store.remember(search.id, backfill);
 
 	const counts: Record<Outcome, number> = { sent: 0, filtered: 0, deferred: 0, failed: 0 };
-	for (const listing of fresh) {
+	for (const { listing, change } of work) {
 		try {
-			counts[await handleListing(listing, search, store, env, budget)]++;
+			counts[await handleListing(listing, change, search, store, env, budget)]++;
 		} catch (err) {
-			// Left unseen, so it is retried on the next run.
+			// Not recorded, so it is retried on the next run.
 			counts.failed++;
 			console.error(`[${search.id}] ${listing.id}: ${(err as Error).message}`);
 		}
 	}
-	return `${listings.length} in feed, ${fresh.length} new, ${counts.sent} sent, ${counts.filtered} filtered out` +
+	const changed = work.filter((w) => w.change).length;
+	return `${listings.length} in feed, ${work.length - changed} new, ${changed} price changes, ` +
+		`${counts.sent} sent, ${counts.filtered} filtered out` +
 		(counts.deferred ? `, ${counts.deferred} deferred` : "") +
 		(counts.failed ? `, ${counts.failed} failed` : "");
 }
