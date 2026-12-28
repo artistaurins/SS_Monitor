@@ -32,6 +32,21 @@ Details:
 - **Left the results**: an ad counts as gone after it is missing from two complete scans in a row. That way a
   one-off glitch isn't later reported as "matches again".
 
+## Run your own copy
+
+You need Node 24, your own Cloudflare account (the free plan is enough) and your own Telegram bot and channel.
+
+1. Clone this repo and run `npm install`.
+2. In `cloudflare.config.ts`, remove the database `id`, so the line reads `DB: bindings.d1({ name: "ssmonitor-db" }),`.
+   That ID belongs to the original author's Cloudflare account and won't work in yours.
+3. Put your own searches in `searches.json` (see [Add or change a search](#add-or-change-a-search)).
+4. Follow [Telegram setup](#telegram-setup-one-time), then copy `.dev.vars.example` to `.dev.vars` and fill in your
+   token and chat ID. Git ignores `.dev.vars`; never commit it.
+5. Follow [Deploy](#deploy). After the first deploy, pin your own database ID as described there.
+
+To deploy from GitHub as well, push to your own repository and add the two secrets listed under
+[Automatic deploys](#automatic-deploys-github-actions). Without them, the deploy step fails on every push to `main`.
+
 ## Add or change a search
 
 Edit `searches.json`, then redeploy.
