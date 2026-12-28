@@ -32,24 +32,165 @@ Details:
 - **Left the results**: an ad counts as gone after it is missing from two complete scans in a row. That way a
   one-off glitch isn't later reported as "matches again".
 
-## Run your own copy
+## Set up your own copy
 
-You need Node 24, your own Cloudflare account (the free plan is enough) and your own Telegram bot and channel.
+Follow the steps in order. You don't need to know how to code, but you will type a few commands.
 
-1. Clone this repo and run `npm install`.
-2. In `cloudflare.config.ts`, remove the database `id`, so the line reads `DB: bindings.d1({ name: "ssmonitor-db" }),`.
-   That ID belongs to the original author's Cloudflare account and won't work in yours.
-3. Put your own searches in `searches.json` (see [Add or change a search](#add-or-change-a-search)).
-4. Follow [Telegram setup](#telegram-setup-one-time), then copy `.dev.vars.example` to `.dev.vars` and fill in your
-   token and chat ID. Git ignores `.dev.vars`; never commit it.
-5. Follow [Deploy](#deploy). After the first deploy, pin your own database ID as described there.
+### 1. Install the tools
 
-To deploy from GitHub as well, push to your own repository and add the two secrets listed under
-[Automatic deploys](#automatic-deploys-github-actions). Without them, the deploy step fails on every push to `main`.
+- [Git](https://git-scm.com/downloads), to download the project.
+- [Node.js](https://nodejs.org/) **version 24.22 or newer in the 24 series**, to run the setup commands.
+- A free [Cloudflare account](https://dash.cloudflare.com/sign-up). The monitor runs there, so your computer doesn't
+  have to stay on.
+- [Telegram](https://telegram.org/).
+
+Then open a terminal: **Command Prompt** on Windows (some of these commands can be blocked in PowerShell), or
+**Terminal** on Mac and Linux. Check that Node is ready; this should print `v24.22.0` or a higher `v24` number:
+
+```sh
+node --version
+```
+
+### 2. Download the project
+
+Run these one at a time. Run every later command from this same folder.
+
+```sh
+git clone https://github.com/artistaurins/SS_Monitor.git
+cd SS_Monitor
+npm install
+```
+
+### 3. Create your Telegram bot and channel
+
+1. In Telegram, message **@BotFather**, send `/newbot` and follow the questions. Copy the **token** it gives you. It
+   looks like `123456789:ABC…`.
+2. Create a channel for the alerts. It can be private.
+3. In the channel, open Manage → Administrators, add your bot and allow it to **Post messages**.
+4. Post any message in the channel.
+5. In a browser, open `https://api.telegram.org/bot<TOKEN>/getUpdates`, with your token in place of `<TOKEN>`. Keep the
+   word `bot` directly before it. Find `"chat":{"id":-100…`. That whole number, including the minus sign, is your
+   **chat ID**. If the page shows no messages, post in the channel again and reload.
+6. Test it by opening this address, with your own token and chat ID filled in:
+   `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>&text=Hello`.
+   "Hello" should appear in your channel. If it doesn't, check the token, the chat ID and the bot's permission.
+
+The token works like a password. Don't share it or put it on GitHub.
+
+### 4. Save the token and chat ID
+
+Make a copy of the file `.dev.vars.example` and name it `.dev.vars`:
+
+```sh
+# Windows (Command Prompt)
+copy .dev.vars.example .dev.vars
+
+# Mac and Linux
+cp .dev.vars.example .dev.vars
+```
+
+Open `.dev.vars` in a text editor and fill in both values, with no spaces around `=`:
+
+```
+TELEGRAM_BOT_TOKEN=your token
+TELEGRAM_CHAT_ID=your chat ID
+```
+
+Git ignores this file, so it won't be uploaded to GitHub.
+
+### 5. Choose what to watch
+
+Open `searches.json` and replace the example searches with your own. For example, to watch two-room flats in Valmiera
+up to 70,000 €:
+
+```json
+[
+  {
+    "id": "valmiera-2room",
+    "url": "https://www.ss.lv/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/",
+    "filters": { "Ist.": { "min": 2, "max": 2 }, "Cena": { "max": 70000 } }
+  }
+]
+```
+
+[Add or change a search](#add-or-change-a-search) explains every option. Then check the file for mistakes:
+
+```sh
+npm test
+```
+
+### 6. Remove the original database ID
+
+In `cloudflare.config.ts`, find the line that starts with `DB:` and delete the `id` part, so that it reads:
+
+```ts
+DB: bindings.d1({ name: "ssmonitor-db" }),
+```
+
+The original ID belongs to the author's Cloudflare account and won't work in yours. Cloudflare creates a new database
+for you in the next step.
+
+### 7. Put it on Cloudflare
+
+Run these one at a time. The first opens your browser so that you can sign in to Cloudflare.
+
+```sh
+npx cf auth login
+npx cf build
+npx cf deploy --secrets-file .dev.vars
+```
+
+### 8. Save your new database ID
+
+List your databases and copy the ID of `ssmonitor-db`:
+
+```sh
+npx cf d1 list
+```
+
+Put it into the `DB:` line in `cloudflare.config.ts`:
+
+```ts
+DB: bindings.d1({ name: "ssmonitor-db", id: "YOUR-ID" }),
+```
+
+This makes sure later deploys keep using the same database.
+
+### 9. Check that it works
+
+**The first run posts nothing to Telegram. That's normal:** it only remembers the ads that are already there, so that
+you hear about new ones and changes from then on.
+
+Wait about 5 minutes, open the [Cloudflare dashboard](https://dash.cloudflare.com/) and go to Workers & Pages →
+**ssmonitor** → **Observability**. Look for a line like this for each of your searches:
+
+```
+[valmiera-2room] 12 results, 12 matching; baseline saved, nothing posted
+```
+
+Later runs look like this. `0 new` just means there was nothing new to report:
+
+```
+[valmiera-2room] 12 results, 12 matching; 0 new, 0 changed, 0 sent, 0 left quietly (4 ss.lv requests)
+```
+
+### If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| `node`, `npm` or `git` is not recognized | Install it (step 1), then close and reopen the terminal. |
+| An "unsupported engine" warning, or `cf` crashes | Run `node --version`; you need 24.22 or a newer 24 version. |
+| Windows says running scripts is disabled | Use Command Prompt instead of PowerShell. |
+| `npm test` fails after you edit `searches.json` | Look for a missing or extra comma, quote or bracket. |
+| The deploy says you're not signed in | Run `npx cf auth login` again. |
+| The logs say the `TELEGRAM_…` secrets must be set | Check `.dev.vars`, then repeat the last command of step 7. |
+| The logs show `Telegram sendMessage failed` | Repeat the test in step 3; the bot must be a channel administrator. |
+| The logs show one `D1_ERROR: internal error` | Usually a brief Cloudflare problem. The next run tries again. |
+| A log line contains `FALLBACK (…)` | ss.lv didn't apply the filter, so the newest pages were checked instead. No action needed. |
 
 ## Add or change a search
 
-Edit `searches.json`, then redeploy.
+Edit `searches.json`, then [deploy the change](#deploy-a-change).
 
 ```json
 {
@@ -77,19 +218,9 @@ Edit `searches.json`, then redeploy.
 - `include` / `exclude`: keywords (case-insensitive) matched against the title and the fields.
 - `id`: a short unique name, shown in each message. A new id starts a fresh search, seeded silently.
 
-## Telegram setup (one time)
-
-1. In Telegram, message **@BotFather** → `/newbot` → choose a name → copy the **token**.
-2. Create a channel (private is fine) → Manage → Administrators → add your bot with **Post messages**.
-3. Post any message in the channel, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and
-   find `"chat":{"id":-100…}`. That number is the **chat ID**. A public channel can use `@channelname` instead.
-   If `getUpdates` is empty, forward a channel post to the bot or post again, then reload.
-
-Never commit the token or paste it into chats.
-
 ## Develop
 
-Needs Node 24 (the local `cf` crashes on Node 22.14).
+For working on the code. Needs Node 24.22 or newer in the 24 series.
 
 ```sh
 npm install
@@ -103,31 +234,30 @@ curl localhost:5173/__scheduled  # runs the monitor once (dev only); use the por
 `/__scheduled` exists only in local dev mode. The deployed Worker has no public URL (`workersDev: false`) and runs
 only on its cron schedule.
 
-## Deploy
+## Deploy a change
+
+After you change `searches.json` or the code, run:
 
 ```sh
+npm test
 npx cf build
-npx cf deploy --dry-run
-npx cf deploy --secrets-file .dev.vars   # uploads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID with the version
+npx cf deploy
 ```
 
-The first `cf deploy` creates the `ssmonitor-db` D1 database. The tables are created automatically on the first run.
-After that first deploy, run `npx cf d1 list`, copy the database ID and pin it in `cloudflare.config.ts`
-(`bindings.d1({ name: "ssmonitor-db", id: "<ID>" })`). That way a later deploy can't create a fresh, empty
-database; a fresh one would re-seed every search silently.
+Your Telegram token and chat ID stay on Cloudflare. To change them, edit `.dev.vars` and run
+`npx cf deploy --secrets-file .dev.vars`.
 
-Watch the logs (Workers & Pages → ssmonitor → Logs) for lines like
-`[Audi-A4-2016] 12 results, 12 matching; 1 new, 0 changed, 0 gone, 1 sent (4 ss.lv requests)`.
-A line starting with `FALLBACK (…)` means ss.lv wouldn't apply the filter that run and the newest pages were used
-instead (see above). An error line means that search was skipped that run and nothing was changed.
+If a search logs an error, it was skipped or cut short in that run, and it is tried again 5 minutes later.
 
 ## Automatic deploys (GitHub Actions)
+
+Optional. This only works in your own GitHub repository, with your own database ID in `cloudflare.config.ts`.
 
 `.github/workflows/deploy.yml` runs the type check, unit tests, build and a dry-run deploy on every pull request
 and every push to `main`. Pushes to `main` then deploy to Cloudflare. So editing `searches.json` on GitHub (or
 pushing a change) is enough; there's no need to run `cf deploy` yourself.
 
-It needs two repository secrets (Settings → Secrets and variables → Actions):
+Without the two secrets below, the deploy step fails on every push to `main`. Add them in your repository (Settings → Secrets and variables → Actions):
 
 - `CLOUDFLARE_API_TOKEN`: create it at dash.cloudflare.com → My Profile → API Tokens → Create Token → the
   **Edit Cloudflare Workers** template. Add the permission **Account → D1 → Edit** and limit it to your account.
