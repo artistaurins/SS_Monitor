@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { evaluate, parseNumber, validateSearches, type Search } from "../src/filter.ts";
 import { renewedIndexes } from "../src/index.ts";
-import { adIdFromLink, adPageFields, decodeEntities, isLiveAdPage, largePhoto, parseAdPage } from "../src/listing.ts";
+import { adIdFromLink, adPageFields, decodeEntities, isLiveAdPage, largePhoto, parseAdPage, parseAdText } from "../src/listing.ts";
 import {
 	activeFilterValues,
 	assertFilterApplied,
@@ -149,6 +149,15 @@ describe("ad pages", () => {
 		expect(isLiveAdPage(fixture("ad-gone.html"), null)).toBe(false);
 	});
 
+	it("reads the seller's text and the ticked equipment, and nothing around them", () => {
+		const text = parseAdText(fixture("ad-text.html"));
+		expect(text).toMatch(/^Auto tikko nomainīts siltummainis, celiņ siksna,/);
+		expect(text).toContain("iekodies pārāk dziļi. , Kondicionieris , Klimata kontrole , ");
+		expect(text).not.toContain("Autonomais sildītājs"); // listed by ss.lv, not ticked
+		expect(text).not.toContain("Marka"); // the fields are read by parseAdPage
+		expect(parseAdText("<html></html>")).toBe("");
+	});
+
 	it("maps ad page labels to list labels", () => {
 		const f = adPageFields(parseAdPage(fixture("car-ad.html")));
 		expect(f).toMatchObject({ Gads: "2014 jūnijs", Tilpums: "3.0 dīzelis", Motors: "3.0 dīzelis", Ātrumkārba: "Automāts 7 ātrumi" });
@@ -178,7 +187,19 @@ describe("local evaluation", () => {
 	it("still applies local-only filters and keywords", () => {
 		const all = new Set(Object.keys(AUDI_FILTERS));
 		expect(evaluate(ad, search({ filters: { ...AUDI_FILTERS, Cena: { max: 1 } } }), false, all)).toBe(false);
-		expect(evaluate(ad, search({ filters: AUDI_FILTERS, include: ["zzzz"] }), false, all)).toBe(false);
+		expect(evaluate(ad, search({ filters: AUDI_FILTERS, include: ["zzzz"] }), false, all)).toBe("details");
+	});
+
+	it("looks for words in the full text, and opens the ad only when that can change the answer", () => {
+		const first = ad.title.split(" ")[0];
+		const full = { ...ad, pageText: "Jauna zobsiksna, bez rūsas" };
+		expect(evaluate(ad, search({ include: [first] }))).toBe(true); // already in the list
+		expect(evaluate(ad, search({ exclude: [first] }))).toBe(false);
+		expect(evaluate(ad, search({ exclude: ["rūsa"] }))).toBe("details");
+		expect(evaluate(ad, search({ include: ["zobsiksna"], filters: { Cena: { max: 1 } } }))).toBe(false);
+		expect(evaluate(full, search({ include: ["ZOBSIKSNA", first] }), true)).toBe(true);
+		expect(evaluate(full, search({ include: ["zobsiksna", "zzzz"] }), true)).toBe(false);
+		expect(evaluate(full, search({ exclude: ["rūsa"] }), true)).toBe(false);
 	});
 });
 

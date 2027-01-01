@@ -93,7 +93,12 @@ const GONE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** The form is read again after this long, in case ss.lv added choices. */
 const SITE_FILTER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** An ad page that couldn't be recognised is tried again after this long. */
+const UNREADABLE_RETRY_MS = 24 * 60 * 60 * 1000;
 const DETAILS_RETENTION_MS = 120 * 24 * 60 * 60 * 1000;
+
+/** `gone` value of an ad that was already listed at the baseline but not checked yet. */
+export const PENDING = 2;
 
 export interface AdRow {
 	ad_id: string;
@@ -105,7 +110,7 @@ export interface AdRow {
 	rank: number;
 	/** Consecutive complete scans in which the ad was absent. */
 	missing: number;
-	/** 1 once reported (or silently dropped) as no longer in the results. */
+	/** 1 once reported (or silently dropped) as no longer in the results; PENDING before its first check. */
 	gone: number;
 }
 
@@ -342,13 +347,24 @@ export class Store {
 
 	/**
 	 * Replace a search's state with a fresh, silent baseline. All in one batch: a
-	 * baseline without its ads would make every old ad look new.
+	 * baseline without its ads would make every old ad look new. `pending` are ads whose
+	 * page is still to be read: if they turn out to match, they aren't new either.
 	 */
-	async baseline(searchId: string, config: string, ads: ActiveAd[], partial: boolean): Promise<void> {
+	async baseline(searchId: string, config: string, ads: ActiveAd[], partial: boolean, pending: ActiveAd[] = []): Promise<void> {
 		const now = Date.now();
 		await this.batch([
 			["DELETE FROM ads WHERE search_id = ?", searchId],
-			[SAVE_ADS, searchId, now, JSON.stringify(ads)],
+			[SAVE_ADS, searchId, now, JSON.stringify([...ads, ...pending])],
+			...(pending.length
+				? [
+						[
+							"UPDATE ads SET gone = ? WHERE search_id = ? AND ad_id IN (SELECT value FROM json_each(?))",
+							PENDING,
+							searchId,
+							JSON.stringify(pending.map((a) => a.id)),
+						] as [string, ...unknown[]],
+					]
+				: []),
 			[
 				`INSERT INTO tracked_searches (search_id, config, initialized_at, partial) VALUES (?, ?, ?, ?)
 				 ON CONFLICT (search_id) DO UPDATE SET
@@ -367,17 +383,18 @@ export class Store {
 		await this.run(SAVE_ADS, searchId, Date.now(), JSON.stringify(ads));
 	}
 
-	/** Cached ad page fields for these ads, by ad id. */
-	async loadDetails(adIds: string[]): Promise<Map<string, Record<string, string>>> {
+	/** Cached ad page fields for these ads, by ad id; null for a page that recently couldn't be recognised. */
+	async loadDetails(adIds: string[]): Promise<Map<string, Record<string, string> | null>> {
 		if (adIds.length === 0) return new Map();
 		const rows = await this.all<{ ad_id: string; fields: string }>(
-			"SELECT ad_id, fields FROM ad_details WHERE ad_id IN (SELECT value FROM json_each(?))",
+			"SELECT ad_id, fields FROM ad_details WHERE ad_id IN (SELECT value FROM json_each(?)) AND (fields <> 'null' OR fetched_at > ?)",
 			JSON.stringify(adIds),
+			Date.now() - UNREADABLE_RETRY_MS,
 		);
-		return new Map(rows.map((r) => [r.ad_id, JSON.parse(r.fields) as Record<string, string>]));
+		return new Map(rows.map((r) => [r.ad_id, JSON.parse(r.fields) as Record<string, string> | null]));
 	}
 
-	async saveDetails(adId: string, fields: Record<string, string>): Promise<void> {
+	async saveDetails(adId: string, fields: Record<string, string> | null): Promise<void> {
 		await this.run(
 			`INSERT INTO ad_details (ad_id, fields, fetched_at) VALUES (?, ?, ?)
 			 ON CONFLICT (ad_id) DO UPDATE SET fields = excluded.fields, fetched_at = excluded.fetched_at`,
@@ -407,13 +424,19 @@ export class Store {
 		);
 	}
 
+	/** Forget ads completely, so that a later match counts as new. */
+	async forget(searchId: string, adIds: string[]): Promise<void> {
+		if (adIds.length === 0) return;
+		await this.run("DELETE FROM ads WHERE search_id = ? AND ad_id IN (SELECT value FROM json_each(?))", searchId, JSON.stringify(adIds));
+	}
+
 	/** Once a day, drop state for deleted searches, and long-gone ads. */
 	async prune(settings: Map<string, string>): Promise<void> {
 		if (Number(settings.get("pruned") ?? 0) > Date.now() - PRUNE_INTERVAL_MS) return;
 		await this.batch([
 			["DELETE FROM ads WHERE search_id NOT IN (SELECT id FROM searches)"],
 			["DELETE FROM tracked_searches WHERE search_id NOT IN (SELECT id FROM searches)"],
-			["DELETE FROM ads WHERE gone = 1 AND last_seen < ?", Date.now() - GONE_RETENTION_MS],
+			["DELETE FROM ads WHERE gone <> 0 AND last_seen < ?", Date.now() - GONE_RETENTION_MS],
 			["DELETE FROM ad_details WHERE fetched_at < ?", Date.now() - DETAILS_RETENTION_MS],
 			["DELETE FROM site_filters WHERE search_id NOT IN (SELECT id FROM searches)"],
 			["INSERT INTO settings (key, value) VALUES ('pruned', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", String(Date.now())],

@@ -18,9 +18,9 @@ export interface Search {
 	 * (list columns) or "Motors", "Ātrumkārba" (ad page only; fetched when needed).
 	 */
 	filters?: Record<string, FieldFilter>;
-	/** Every keyword must appear in the title or fields (case-insensitive). */
+	/** Every keyword must appear somewhere in the ad, its full text included (case-insensitive). */
 	include?: string[];
-	/** None of these keywords may appear in the title or fields (case-insensitive). */
+	/** None of these keywords may appear anywhere in the ad, its full text included (case-insensitive). */
 	exclude?: string[];
 }
 
@@ -53,8 +53,11 @@ export function fieldPasses(value: string, filter: FieldFilter): boolean {
 }
 
 function haystack(l: Listing): string {
-	return [l.title, ...Object.values(l.fields)].join(" ").toLowerCase();
+	return [l.title, ...Object.values(l.fields), l.pageText ?? ""].join(" ").toLowerCase();
 }
+
+/** Does the search have words to look for? Then ads may need their page read. */
+export const hasKeywords = (s: Search): boolean => Boolean(s.include?.length || s.exclude?.length);
 
 /** Labels (after aliasing) that the search filters on. */
 export function filterLabels(search: Search): string[] {
@@ -62,8 +65,9 @@ export function filterLabels(search: Search): string[] {
 }
 
 /**
- * true / false, or "details" when every field the listing has passes but some
- * filtered field is missing and the ad page has not been read yet.
+ * true / false, or "details" when nothing seen so far rules the ad out, but the ad
+ * page is needed to be sure: a filtered field is missing, a required word has not been
+ * found yet, or an unwanted word could still be in the full text.
  */
 export function evaluate(
 	listing: Listing,
@@ -73,10 +77,14 @@ export function evaluate(
 	skip: ReadonlySet<string> = new Set(),
 ): boolean | "details" {
 	const text = haystack(listing);
-	for (const kw of search.include ?? []) if (!text.includes(kw.toLowerCase())) return false;
 	for (const kw of search.exclude ?? []) if (text.includes(kw.toLowerCase())) return false;
+	let missing = !detailsLoaded && Boolean(search.exclude?.length);
+	for (const kw of search.include ?? []) {
+		if (text.includes(kw.toLowerCase())) continue;
+		if (detailsLoaded) return false;
+		missing = true;
+	}
 
-	let missing = false;
 	for (const [label, filter] of Object.entries(search.filters ?? {})) {
 		if (skip.has(label)) continue;
 		const value = listing.fields[resolveLabel(label)];

@@ -1,6 +1,6 @@
 # ssMonitor
 
-A Cloudflare Worker that watches ss.lv every 5 minutes for the searches in `searches.json`. It tracks **every ad
+A Cloudflare Worker that watches ss.lv every 5 minutes for the searches you give its Telegram bot. It tracks **every ad
 that matches** each search and posts to a Telegram channel whenever something happens to one of them:
 
 | Event | Message starts with |
@@ -15,8 +15,8 @@ reported.
 
 Each post has the photo, price, list fields, title, search name and link.
 
-How it works: each run opens the category on ss.lv and submits your filters through ss.lv's own filter form, the
-same as filtering on the website. It then reads all result pages and compares them with the previous run, which is
+How it works: each run submits your filters through ss.lv's own filter form, the same as filtering on the website.
+(The form itself is read once a day, or when a filter stops applying, to save CPU time.) It then reads all result pages and compares them with the previous run, which is
 stored in D1. Before it trusts the results, it checks that ss.lv shows your filter as active. If not, it changes
 nothing and posts nothing. When a search is new, or its filters change, the first run quietly remembers the current
 matches and posts nothing.
@@ -77,6 +77,10 @@ npm install
 
 The token works like a password. Don't share it or put it on GitHub.
 
+Do this before step 9; once the bot is connected, `getUpdates` no longer works. The channel is optional: without
+`TELEGRAM_CHAT_ID`, alerts go to your private chat with the bot. In that case, also remove its line from
+`cloudflare.config.ts`.
+
 ### 4. Save the token and chat ID
 
 Make a copy of the file `.dev.vars.example` and name it `.dev.vars`:
@@ -100,7 +104,8 @@ Git ignores this file, so it won't be uploaded to GitHub.
 
 ### 5. Choose what to watch
 
-Open `searches.json` and replace the example searches with your own. For example, to watch two-room flats in Valmiera
+These are the searches the monitor starts with. Later you add and change them in Telegram, so you can also keep just one
+here. Open `searches.json` and replace the example searches with your own. For example, to watch two-room flats in Valmiera
 up to 70,000 €:
 
 ```json
@@ -113,7 +118,7 @@ up to 70,000 €:
 ]
 ```
 
-[Add or change a search](#add-or-change-a-search) explains every option. Then check the file for mistakes:
+[searches.json](#searchesjson) explains every option. Then check the file for mistakes:
 
 ```sh
 npm test
@@ -154,9 +159,18 @@ Put it into the `DB:` line in `cloudflare.config.ts`:
 DB: bindings.d1({ name: "ssmonitor-db", id: "YOUR-ID" }),
 ```
 
-This makes sure later deploys keep using the same database.
+This makes sure later deploys keep using the same database. A fresh one would lose the searches added through the bot.
 
-### 9. Check that it works
+### 9. Connect the bot
+
+After deploying, open the Worker's address (Cloudflare dashboard → Workers & Pages → ssmonitor → the `workers.dev`
+link) and press **Open my bot**, then **Start**. The first person to do this becomes the owner, so do it right away.
+The button needs the Telegram app; the page also shows how to connect from a phone or Telegram Web. Afterwards the page only says that the monitor is set up. If you replace the bot token, open the page once more.
+
+To change the owner, open the `ssmonitor-db` database's console in the Cloudflare dashboard, run
+`DELETE FROM settings WHERE key IN ('owner', 'setup_code')`, then open the page again.
+
+### 10. Check that it works
 
 **The first run posts nothing to Telegram. That's normal:** it only remembers the ads that are already there, so that
 you hear about new ones and changes from then on.
@@ -188,9 +202,39 @@ Later runs look like this. `0 new` just means there was nothing new to report:
 | The logs show one `D1_ERROR: internal error` | Usually a brief Cloudflare problem. The next run tries again. |
 | A log line contains `FALLBACK (…)` | ss.lv didn't apply the filter, so the newest pages were checked instead. No action needed. |
 
-## Add or change a search
+## Manage searches in Telegram
 
-Edit `searches.json`, then [deploy the change](#deploy-a-change).
+Open a category on ss.lv (region/city or make/model, "Pārdod") and send its address to your bot in a private chat.
+The bot shows that category's filters as buttons. Tap a filter, then tap a value or type a range:
+
+| You type | Meaning |
+|---|---|
+| `50000-70000` | from 50,000 to 70,000 |
+| `50000-` | 50,000 or more |
+| `-70000` | 70,000 or less |
+
+You can also add words that must, or must not, appear in an ad (see [Keywords](#keywords)). Tap **Save** when you're
+done; there's nothing to deploy. The first check quietly remembers the ads that are already there.
+
+- `/list` shows your searches with their last result, and buttons to edit or delete them.
+- `/help` explains the bot.
+
+Only the owner gets answers: the first person to press **Start** through the setup page (see
+[Connect the bot](#9-connect-the-bot)). You can have up to 5 searches. Two are checked per run, longest-waiting
+first, so with 5 searches each is checked about every 15 minutes.
+
+### Keywords
+
+The list on ss.lv shows only the start of each ad's text, so a search with keywords opens the ads themselves. Each page
+is read once and then remembered, and only for ads that pass the other filters. At most 6 pages are read per run, shared
+between the searches checked in that run. So a new search needs a few turns to get through the ads that are already
+there; `/list` shows how many are "still to be read". Meanwhile new ads are read first and posted as usual. An ad whose
+text is edited later isn't read again.
+
+## searches.json
+
+These searches are copied into the database **once**, on the first run. After that the file is not read again: use the
+bot. An entry looks like this:
 
 ```json
 {
@@ -215,7 +259,9 @@ Edit `searches.json`, then [deploy the change](#deploy-a-change).
     goes to ss.lv and the exact limit is checked here.
   - Labels that aren't in the filter form are checked here on each ad, using the list columns, or the ad page if
     the list doesn't show that field.
-- `include` / `exclude`: keywords (case-insensitive) matched against the title and the fields.
+- `include` / `exclude`: keywords (case-insensitive) matched against the whole ad: title, fields, the seller's full
+  text and, for cars, the ticked equipment. A keyword also matches inside longer words: `rūsa` is found in
+  "bez rūsas".
 - `id`: a short unique name, shown in each message. A new id starts a fresh search, seeded silently.
 
 ## Develop
@@ -231,12 +277,12 @@ npm run dev                      # cf dev
 curl localhost:5173/__scheduled  # runs the monitor once (dev only); use the port cf dev prints
 ```
 
-`/__scheduled` exists only in local dev mode. The deployed Worker has no public URL (`workersDev: false`) and runs
-only on its cron schedule.
+`/__scheduled` exists only in local dev mode. The deployed Worker's public address serves the setup page and receives
+the bot's messages from Telegram. Messages are accepted only with a secret derived from the bot token.
 
 ## Deploy a change
 
-After you change `searches.json` or the code, run:
+After you change the code, run:
 
 ```sh
 npm test
@@ -247,15 +293,15 @@ npx cf deploy
 Your Telegram token and chat ID stay on Cloudflare. To change them, edit `.dev.vars` and run
 `npx cf deploy --secrets-file .dev.vars`.
 
-If a search logs an error, it was skipped or cut short in that run, and it is tried again 5 minutes later.
+If a search logs an error, it was skipped or cut short in that run, and it is tried again on its next turn. Brief database
+faults are retried within the run.
 
 ## Automatic deploys (GitHub Actions)
 
 Optional. This only works in your own GitHub repository, with your own database ID in `cloudflare.config.ts`.
 
 `.github/workflows/deploy.yml` runs the type check, unit tests, build and a dry-run deploy on every pull request
-and every push to `main`. Pushes to `main` then deploy to Cloudflare. So editing `searches.json` on GitHub (or
-pushing a change) is enough; there's no need to run `cf deploy` yourself.
+and every push to `main`. Pushes to `main` then deploy to Cloudflare. So pushing a change is enough; there's no need to run `cf deploy` yourself.
 
 Without the two secrets below, the deploy step fails on every push to `main`. Add them in your repository (Settings → Secrets and variables → Actions):
 
@@ -270,7 +316,8 @@ deploy. To change them, run `npx cf deploy --secrets-file .dev.vars` locally onc
 
 - Up to 5 result pages (150 ads) per search. If a search has more, new ads and changes are still caught on those
   pages, but ads that leave the results aren't tracked (the scan isn't complete). Narrow the filters if that happens.
-- Each search costs about 4 requests to ss.lv per run. The free plan allows 50 requests per run, shared with ad
-  pages (max 6) and Telegram posts (max 10). Keep it to about 5 searches. Posts over the limit go out next run.
+- Each search costs about 3 requests to ss.lv per run. The free plan allows 50 requests per run, shared with ad
+  pages (max 6, for keywords and for fields the list lacks) and Telegram posts (max 10). That is why only 2 searches are checked per run. Posts over the limit go
+  out on that search's next turn.
 - An event that fails to post is retried every run until it succeeds.
 - "Renewed" is inferred from the date order of the results. It may need adjusting once real renewals are seen.

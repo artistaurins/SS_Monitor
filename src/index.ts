@@ -1,16 +1,16 @@
 import searchesJson from "../searches.json";
-import { evaluate, parseNumber, resolveLabel, validateSearches, type Search } from "./filter.ts";
-import { adPageFields, fetchAdDetails, type Listing } from "./listing.ts";
+import { evaluate, hasKeywords, parseNumber, resolveLabel, validateSearches, type Search } from "./filter.ts";
+import { AD_TEXT, adPageFields, fetchAdDetails, type Listing } from "./listing.ts";
 import { handleUpdate, type Update } from "./bot.ts";
 import { isFromTelegram, setupPage, WEBHOOK_PATH } from "./setup.ts";
 import { categoryUrl, scanSearch } from "./sslv.ts";
-import { isUnchanged, Store, type ActiveAd, type DueSearch } from "./store.ts";
+import { isUnchanged, PENDING, Store, type ActiveAd, type DueSearch } from "./store.ts";
 import { formatPriceChange, sendListing } from "./telegram.ts";
 
 /**
  * Free-plan Workers allow 50 outgoing requests per run. Each search costs about 4
- * (ss.lv session + filter) plus 1 per extra results page; ad page reads (only for
- * filters neither the list nor ss.lv's form can check) and Telegram posts (1–2
+ * (ss.lv session + filter) plus 1 per extra results page; ad page reads (for
+ * keywords, and filters neither the list nor ss.lv's form can check) and Telegram posts (1–2
  * calls each) share the rest. Work over the caps is left for the next run.
  */
 const MAX_PAGES_PER_SEARCH = 5;
@@ -33,6 +33,8 @@ export interface MonitorEnv {
 interface Budget {
 	sends: number;
 	adPages: number;
+	/** What adPages may reach during the current search, so one search can't use up another's share. */
+	adPagesLimit: number;
 }
 
 export const priceOf = (l: Listing): number | null => parseNumber(l.fields.Cena);
@@ -64,28 +66,36 @@ export function renewedIndexes(prevRanks: (number | null)[]): Set<number> {
 }
 
 /**
- * Checks filters ss.lv did not apply. Fields the list lacks come from the ad page,
- * read once per ad and cached.
+ * Checks keywords, and filters ss.lv did not apply. What the list lacks comes from the
+ * ad page, read once per ad and cached.
  */
 async function passesLocal(
 	l: Listing,
 	search: Search,
 	skip: ReadonlySet<string>,
 	store: Store,
-	cached: Map<string, Record<string, string>>,
+	cached: Map<string, Record<string, string> | null>,
 	budget: Budget,
 ): Promise<boolean | "deferred"> {
 	let verdict = evaluate(l, search, false, skip);
 	if (verdict !== "details") return verdict;
 	let details = cached.get(l.id);
-	if (!details) {
-		if (budget.adPages >= MAX_AD_PAGES_PER_RUN) return "deferred";
+	// Pages cached by an earlier version lack the ad text.
+	if (details === undefined || (details && hasKeywords(search) && details[AD_TEXT] === undefined)) {
+		if (budget.adPages >= budget.adPagesLimit) return "deferred";
 		budget.adPages++;
-		const fetched = await fetchAdDetails(l.link, l.numId);
-		if (!fetched) return false;
-		details = adPageFields(fetched);
+		try {
+			const fetched = await fetchAdDetails(l.link, l.numId);
+			details = fetched && adPageFields(fetched);
+		} catch (err) {
+			// One bad page shouldn't stop the whole search; it is tried again next turn.
+			console.warn(`[${search.id}] ${l.id}: ${(err as Error).message}`);
+			return "deferred";
+		}
 		await store.saveDetails(l.id, details);
 	}
+	if (!details) return false;
+	l.pageText = Object.values(details).join(" ");
 	for (const key of Object.keys(search.filters ?? {})) {
 		const label = resolveLabel(key);
 		if (l.fields[label] === undefined && details[label] !== undefined) l.fields[label] = details[label];
@@ -116,6 +126,9 @@ async function runSearch({ search, state, ads: known, siteFilter }: DueSearch, s
 		filters: search.filters ?? {},
 		include: search.include ?? [],
 		exclude: search.exclude ?? [],
+		// Keywords used to be checked against the title and list fields only. The changed config
+		// gives searches that have them a quiet new baseline instead of a burst of old ads.
+		...(hasKeywords(search) && { keywordsIn: "full text" }),
 	});
 	const scan = await scanSearch(search, MAX_PAGES_PER_SEARCH, siteFilter?.config === config ? siteFilter.filter : undefined);
 	if (scan.formRead) await store.saveSiteFilter(search.id, config, scan.siteFilter);
@@ -137,19 +150,20 @@ async function runSearch({ search, state, ads: known, siteFilter }: DueSearch, s
 		`${scan.listings.length} results${scan.complete ? "" : " (incomplete)"}, ${matching.length} matching` +
 		(undecided.size ? `, ${undecided.size} undecided` : "");
 
-	const short = `${matching.length} ads match${scan.fallback ? " (newest pages only)" : ""}`;
+	const short = `${matching.length} ads match${scan.fallback ? " (newest pages only)" : ""}${undecided.size ? `, ${undecided.size} still to be read` : ""}`;
+	const pending = scan.listings.flatMap((l, i) => (undecided.has(l.id) ? [toActive(l, i)] : []));
 
 	// A new search, or changed filters: remember the current matches without posting.
 	if (state?.config !== config) {
 		// New search or changed filters. A fallback scan only sees the newest pages, so
 		// its baseline is partial and gets completed by the first full scan.
-		await store.baseline(search.id, config, matching.map(toActive), Boolean(scan.fallback));
+		await store.baseline(search.id, config, matching.map(toActive), Boolean(scan.fallback), pending);
 		return { log: `${scanInfo}; ${scan.fallback ? "partial " : ""}baseline saved, nothing posted`, short };
 	}
 	if (state.partial && !scan.fallback) {
 		// First full scan after a partial baseline: older matches seen now for the first
 		// time aren't new, so take a complete baseline quietly.
-		await store.baseline(search.id, config, matching.map(toActive), false);
+		await store.baseline(search.id, config, matching.map(toActive), false, pending);
 		return { log: `${scanInfo}; baseline completed, nothing posted`, short };
 	}
 
@@ -170,7 +184,9 @@ async function runSearch({ search, state, ads: known, siteFilter }: DueSearch, s
 		const priceLine =
 			k && k.price !== null && price !== null && price !== k.price ? formatPriceChange({ from: k.price, to: price }) : null;
 		const headlines: string[] = [];
-		if (!k) {
+		if (k?.gone === PENDING) {
+			// Was already listed at the baseline; its page has only now been read.
+		} else if (!k) {
 			headlines.push("🆕 New listing");
 			counts.new++;
 		} else if (k.gone) {
@@ -186,6 +202,11 @@ async function runSearch({ search, state, ads: known, siteFilter }: DueSearch, s
 		else if (!k || !isUnchanged(k, active)) quiet.push(active);
 	});
 	await store.saveActive(search.id, quiet);
+	const listed = new Set(scan.listings.map((l) => l.id));
+	const settled = [...known.values()].filter(
+		(k) => k.gone === PENDING && (nonMatching.has(k.ad_id) || (scan.complete && !listed.has(k.ad_id))),
+	);
+	await store.forget(search.id, settled.map((k) => k.ad_id));
 
 	// Page order is newest first; post oldest first so the channel reads in order.
 	for (const e of events.reverse()) {
@@ -253,10 +274,11 @@ export async function runAll(env: MonitorEnv): Promise<void> {
 	}
 
 	const scans: Parameters<Store["recordScans"]>[0] = [];
-	const budget: Budget = { sends: 0, adPages: 0 };
+	const budget: Budget = { sends: 0, adPages: 0, adPagesLimit: 0 };
 	let failures = 0;
-	for (const item of due) {
+	for (const [i, item] of due.entries()) {
 		const { num, search } = item;
+		budget.adPagesLimit = budget.adPages + Math.ceil((MAX_AD_PAGES_PER_RUN - budget.adPages) / (due.length - i));
 		let ok = true;
 		let short: string;
 		try {

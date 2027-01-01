@@ -9,6 +9,8 @@ export interface Listing {
 	photo: string | null;
 	/** Column label → value, e.g. { "Ist.": "2", "Cena": "48,000 €" }. */
 	fields: Record<string, string>;
+	/** Everything on the ad's own page, once read. Only for keywords; never posted. */
+	pageText?: string;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -66,6 +68,25 @@ export function parseAdPage(html: string): Record<string, string> {
 }
 
 /**
+ * The ad's own words: the seller's text, which sits in #msg_div_msg before the table of
+ * fields, and the equipment ticked on a car (ss.lv prints the unticked items too, not bold).
+ */
+export function parseAdText(html: string): string {
+	const parts: string[] = [];
+	const open = html.match(/<div\b[^>]*\bid="msg_div_msg"[^>]*>/i);
+	if (open) {
+		const rest = html.slice(open.index! + open[0].length);
+		const end = rest.search(/<table\b/i);
+		parts.push((end < 0 ? rest : rest.slice(0, end)).replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " "));
+	}
+	for (const m of html.matchAll(/<b class="auto_c">([^<]*)<\/b>/g)) parts.push(m[1]);
+	return cleanText(parts.join(" , "));
+}
+
+/** Where the ad text is kept among an ad page's fields; no ss.lv label looks like this. */
+export const AD_TEXT = "_text";
+
+/**
  * Ad page labels → the list column labels that filters use. Mileage is left out on
  * purpose: the ad page gives km, the list gives thousands of km.
  */
@@ -96,7 +117,7 @@ export async function fetchAdDetails(link: string, numId: string | null): Promis
 	if (res.status === 404 || res.status === 410 || (res.status >= 300 && res.status < 400)) return null;
 	if (!res.ok) throw new Error(`ad page fetch failed: HTTP ${res.status}`);
 	if (!isLiveAdPage(body, numId)) return null;
-	return parseAdPage(body);
+	return { ...parseAdPage(body), [AD_TEXT]: parseAdText(body) };
 }
 
 export function isLiveAdPage(html: string, numId: string | null): boolean {
