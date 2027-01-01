@@ -26,6 +26,16 @@ export const COMMANDS = [
 	{ command: "help", description: "How this works" },
 ];
 
+/** Telegram refused a setup step. */
+class TelegramError extends Error {
+	constructor(
+		readonly method: string,
+		readonly reason: string,
+	) {
+		super(`Telegram ${method} failed: ${reason}`);
+	}
+}
+
 async function connect(origin: string, token: string): Promise<string> {
 	const steps: [string, Record<string, unknown>][] = [
 		["getMe", {}],
@@ -43,13 +53,13 @@ async function connect(origin: string, token: string): Promise<string> {
 	let username = "";
 	for (const [method, payload] of steps) {
 		const r = await call(token, method, payload);
-		if (!r.ok) throw new Error(`Telegram ${method} failed: ${r.description}`);
+		if (!r.ok) throw new TelegramError(method, r.description ?? "unknown reason");
 		if (method === "getMe") username = (r.result as { username: string }).username;
 	}
 	return username;
 }
 
-function page(title: string, body: string, status = 200): Response {
+function page(title: string, body: string, status = 200, reloadSeconds?: number): Response {
 	const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><style>
@@ -62,12 +72,35 @@ a.button{display:inline-block;margin-top:.5rem;padding:.7rem 1.2rem;border-radiu
 	return new Response(html, {
 		status,
 		headers: {
+			...(reloadSeconds && { Refresh: String(reloadSeconds) }),
 			"Content-Type": "text/html; charset=utf-8",
 			"Cache-Control": "no-store",
 			"Referrer-Policy": "no-referrer",
 			"X-Robots-Tag": "noindex",
 		},
 	});
+}
+
+function failedPage(err: unknown): Response {
+	if (err instanceof TelegramError && err.method === "setWebhook" && /resolve host/i.test(err.reason)) {
+		// Right after the first deploy, Telegram may not find the new workers.dev name yet.
+		return page(
+			"Almost there",
+			`<p>Your bot token works. Telegram just can't find this new address yet, which is normal right after setting up. It can take up to half an hour.</p>
+<p>Keep this page open: it tries again every 30 seconds. You can also close it and come back later.</p>`,
+			503,
+			30,
+		);
+	}
+	if (err instanceof TelegramError && err.method === "getMe" && /unauthorized|not found/i.test(err.reason)) {
+		return page(
+			"The bot token isn't right",
+			`<p>Copy the whole token from <a href="https://t.me/BotFather">@BotFather</a> again, including the numbers and the colon at the start. In Cloudflare, open this Worker's <b>Settings</b> → <b>Variables and Secrets</b>, replace <code>TELEGRAM_BOT_TOKEN</code> and deploy the change. Then reload this page.</p>`,
+			500,
+		);
+	}
+	const reason = err instanceof TelegramError ? `<p>Telegram's answer: ${escapeHtml(err.reason)}</p>` : "";
+	return page("Setup didn't work", `${reason}<p>Reload this page in a minute. If it keeps failing, the Worker's logs show the details.</p>`, 500);
 }
 
 /**
@@ -108,6 +141,6 @@ export async function setupPage(origin: string, token: string | undefined, openS
 		);
 	} catch (err) {
 		console.error(`setup: ${(err as Error).message}`);
-		return page("Setup didn't work", "<p>Check that the bot token is right, then reload this page. The Worker's logs show the details.</p>", 500);
+		return failedPage(err);
 	}
 }
