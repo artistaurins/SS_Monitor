@@ -116,7 +116,10 @@ export function buildSiteFilter(controls: FormControl[], filters: Record<string,
 				handled.add(key);
 				continue;
 			}
-			const opt = single.options.find((o) => o.value !== "" && norm(o.text).includes(norm(filter)));
+			const offeredOptions = single.options.filter((o) => o.value !== "");
+			const opt =
+				offeredOptions.find((o) => norm(o.text) === norm(filter)) ??
+				offeredOptions.find((o) => norm(o.text).includes(norm(filter)));
 			if (!opt) {
 				const offered = single.options.filter((o) => o.value).map((o) => o.text).join(", ");
 				throw new Error(`filter "${key}": "${filter}" is not one of ss.lv's choices (${offered})`);
@@ -212,6 +215,7 @@ export function parseListingRows(html: string, pageUrl: string): Listing[] {
  * window of pages (e.g. 2–9 and 19), so URLs are built from the highest page number.
  */
 export function resultPages(html: string, pageUrl: string): { total: number; urls: string[] } {
+	if (!/page\d+\.html"/.test(html)) return { total: 1, urls: [] };
 	const base = new URL(pageUrl);
 	const dir = base.pathname.replace(/[^/]*$/, "");
 	let total = 1;
@@ -263,6 +267,8 @@ export interface Scan {
 	 * complete, so no ad is treated as having left the results.
 	 */
 	fallback?: string;
+	/** The filter was worked out from the category's form in this scan, so it is worth saving. */
+	formRead: boolean;
 }
 
 export function categoryUrl(url: string): string {
@@ -287,28 +293,45 @@ export class FilterUnavailable extends Error {}
  * (session + form), POST the filter, then open /filter/ until it answers 200 (the
  * first visit only sets a cookie and redirects). Verifies the filter was applied.
  * If ss.lv won't apply it, falls back to the newest category pages, filtered locally.
+ *
+ * With `saved` (the filter from an earlier scan) the category page is skipped and the
+ * filter is posted straight away. If that isn't applied, the form is read again.
  */
-export async function scanSearch(search: Search, maxPages: number): Promise<Scan> {
+export async function scanSearch(search: Search, maxPages: number, saved?: SiteFilter): Promise<Scan> {
 	const session = new Session();
 	const base = categoryUrl(search.url);
+	const isEmpty = (f: SiteFilter) => Object.keys(f.data).length === 0;
 
-	const first = await session.request(base);
-	const firstHtml = await first.text();
-	if (!first.ok) throw new Error(`category page: HTTP ${first.status}`);
-	const siteFilter = buildSiteFilter(parseFilterForm(firstHtml), search.filters ?? {});
-
+	let siteFilter = saved;
+	let formRead = false;
 	let resultsUrl = base;
-	let html = firstHtml;
+	let html: string | undefined;
 	let fallback: string | undefined;
-	if (Object.keys(siteFilter.data).length > 0) {
+	const tryFilter = async (f: SiteFilter) => {
 		try {
-			html = await applySiteFilter(session, base, siteFilter.data);
+			html = await applySiteFilter(session, base, f.data);
 			resultsUrl = base + "filter/";
+			fallback = undefined;
 		} catch (err) {
 			if (!(err instanceof FilterUnavailable)) throw err;
 			fallback = err.message;
-			html = firstHtml;
 		}
+	};
+
+	if (saved && !isEmpty(saved)) await tryFilter(saved);
+	if (html === undefined) {
+		const first = await session.request(base);
+		const categoryHtml = await first.text();
+		if (!first.ok) throw new Error(`category page: HTTP ${first.status}`);
+		if (!saved || fallback) {
+			siteFilter = buildSiteFilter(parseFilterForm(categoryHtml), search.filters ?? {});
+			formRead = true;
+			// Posting the very same filter again would only be refused again.
+			const refused = saved && JSON.stringify(saved.data) === JSON.stringify(siteFilter.data);
+			if (isEmpty(siteFilter)) fallback = undefined;
+			else if (!refused) await tryFilter(siteFilter);
+		}
+		html ??= categoryHtml;
 	}
 
 	const listings = parseListingRows(html, resultsUrl);
@@ -328,23 +351,27 @@ export async function scanSearch(search: Search, maxPages: number): Promise<Scan
 			siteFilter: { data: {}, handled: new Set(), local: Object.keys(search.filters ?? {}) },
 			requests: session.requests,
 			fallback,
+			formRead: false,
 		};
 	}
-	return { listings: unique, complete: pages.total <= maxPages, siteFilter, requests: session.requests };
+	return { listings: unique, complete: pages.total <= maxPages, siteFilter: siteFilter!, requests: session.requests, formRead };
 }
 
 /** POST the filter and read the results page; throws FilterUnavailable if ss.lv won't apply it. */
 async function applySiteFilter(session: Session, base: string, data: Record<string, string>): Promise<string> {
 	const resultsUrl = base + "filter/";
 	const post = await session.request(resultsUrl, { method: "POST", body: encodeForm(data), referer: base });
-	await post.text();
+	await post.body?.cancel();
 	if (post.status !== 302 && post.status !== 200) throw new FilterUnavailable(`filter POST: HTTP ${post.status}`);
 	let res: Response | null = null;
 	let html = "";
 	for (let i = 0; i < 3; i++) {
 		res = await session.request(resultsUrl, { referer: resultsUrl });
-		html = await res.text();
-		if (res.status === 200) break;
+		if (res.status === 200) {
+			html = await res.text();
+			break;
+		}
+		await res.body?.cancel();
 	}
 	if (!res || res.status !== 200) throw new FilterUnavailable(`filter results: HTTP ${res?.status}`);
 	try {

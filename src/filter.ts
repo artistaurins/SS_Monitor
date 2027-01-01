@@ -27,6 +27,7 @@ export interface Search {
 /** Search-form labels that the ad page shows under a different name. */
 const LABEL_ALIASES: Record<string, string> = {
 	Dzinējs: "Motors",
+	Virsbuve: "Virsbūves tips",
 };
 
 export function resolveLabel(label: string): string {

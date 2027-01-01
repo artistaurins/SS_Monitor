@@ -52,13 +52,14 @@ export function formatCaption(listing: Listing, searchId: string, headlines: str
 	return [head, title, tail].filter(Boolean).join("\n");
 }
 
-interface TgResponse {
+export interface TgResponse {
 	ok: boolean;
+	result?: unknown;
 	description?: string;
 	parameters?: { retry_after?: number };
 }
 
-async function call(token: string, method: string, payload: Record<string, unknown>): Promise<TgResponse> {
+export async function call(token: string, method: string, payload: Record<string, unknown>): Promise<TgResponse> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
 			method: "POST",

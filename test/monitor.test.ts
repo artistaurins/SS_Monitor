@@ -237,7 +237,7 @@ describe("captions", () => {
 describe("validateSearches", () => {
 	it("accepts the bundled config", () => {
 		const json = JSON.parse(readFileSync(new URL("../searches.json", import.meta.url), "utf8"));
-		expect(validateSearches(json).length).toBeGreaterThan(0);
+		expect(validateSearches(json)).toEqual([]); // searches are added through the bot
 	});
 
 	it("rejects duplicates, non-ss.lv urls and malformed filters", () => {

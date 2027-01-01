@@ -1,0 +1,19 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "ssmonitor",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-10",
+	// Telegram delivers bot messages to this address, and it serves the setup page.
+	"workers_dev": true,
+	"preview_urls": false,
+	"triggers": { "crons": ["*/3 * * * *"] },
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "ssmonitor-db",
+			// Placeholder: the "Deploy to Cloudflare" button replaces it with your own database's ID.
+			"database_id": "00000000-0000-0000-0000-000000000000"
+		}
+	],
+	"observability": { "enabled": true }
+}
