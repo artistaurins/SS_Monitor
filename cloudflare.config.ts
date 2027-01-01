@@ -14,8 +14,8 @@ export default defineConfig(({ mode }) => ({
 			DEV_TRIGGER: mode === "development" && bindings.text("1"),
 		},
 		triggers: [triggers.scheduled({ schedule: "*/5 * * * *" })],
-		// No public URL: the Worker only runs on its cron schedule.
-		workersDev: false,
+		// Public address: Telegram delivers bot messages here, and it serves the setup page.
+		workersDev: true,
 		observability: { enabled: true },
 	},
 }));

@@ -1,8 +1,10 @@
 import searchesJson from "../searches.json";
 import { evaluate, parseNumber, resolveLabel, validateSearches, type Search } from "./filter.ts";
 import { adPageFields, fetchAdDetails, type Listing } from "./listing.ts";
+import { handleUpdate, type Update } from "./bot.ts";
+import { isFromTelegram, setupPage, WEBHOOK_PATH } from "./setup.ts";
 import { categoryUrl, scanSearch } from "./sslv.ts";
-import { Store, type ActiveAd } from "./store.ts";
+import { isUnchanged, Store, type ActiveAd, type DueSearch } from "./store.ts";
 import { formatPriceChange, sendListing } from "./telegram.ts";
 
 /**
@@ -14,13 +16,16 @@ import { formatPriceChange, sendListing } from "./telegram.ts";
 const MAX_PAGES_PER_SEARCH = 5;
 const MAX_SENDS_PER_RUN = 10;
 const MAX_AD_PAGES_PER_RUN = 6;
+/** Searches scanned per run (longest-waiting first), to stay within the free plan's CPU time and requests. */
+const SEARCHES_PER_RUN = 2;
 /** Complete scans an ad must be absent from before it counts as gone. */
 const MISSING_SCANS_BEFORE_GONE = 2;
 
 export interface MonitorEnv {
 	DB: D1Database;
 	TELEGRAM_BOT_TOKEN: string;
-	TELEGRAM_CHAT_ID: string;
+	/** Where alerts go. If unset, they go to the owner's chat with the bot. */
+	TELEGRAM_CHAT_ID?: string;
 	/** Set only in local dev (see cloudflare.config.ts). */
 	DEV_TRIGGER?: string;
 }
@@ -67,11 +72,12 @@ async function passesLocal(
 	search: Search,
 	skip: ReadonlySet<string>,
 	store: Store,
+	cached: Map<string, Record<string, string>>,
 	budget: Budget,
 ): Promise<boolean | "deferred"> {
 	let verdict = evaluate(l, search, false, skip);
 	if (verdict !== "details") return verdict;
-	let details = await store.getDetails(l.id);
+	let details = cached.get(l.id);
 	if (!details) {
 		if (budget.adPages >= MAX_AD_PAGES_PER_RUN) return "deferred";
 		budget.adPages++;
@@ -97,15 +103,31 @@ interface Counts {
 	failed: number;
 }
 
-async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: Budget): Promise<string> {
-	const scan = await scanSearch(search, MAX_PAGES_PER_SEARCH);
+interface SearchResult {
+	/** Full log line. */
+	log: string;
+	/** Short version shown by the bot's /list. */
+	short: string;
+}
+
+async function runSearch({ search, state, ads: known, siteFilter }: DueSearch, store: Store, token: string, chatId: string, budget: Budget): Promise<SearchResult> {
+	const config = JSON.stringify({
+		url: categoryUrl(search.url),
+		filters: search.filters ?? {},
+		include: search.include ?? [],
+		exclude: search.exclude ?? [],
+	});
+	const scan = await scanSearch(search, MAX_PAGES_PER_SEARCH, siteFilter?.config === config ? siteFilter.filter : undefined);
+	if (scan.formRead) await store.saveSiteFilter(search.id, config, scan.siteFilter);
 	const skip = scan.siteFilter.handled;
 
 	const matching: Listing[] = [];
 	const nonMatching = new Set<string>();
 	const undecided = new Set<string>();
+	const needDetails = scan.listings.filter((l) => evaluate(l, search, false, skip) === "details");
+	const cached = await store.loadDetails(needDetails.map((l) => l.id));
 	for (const l of scan.listings) {
-		const r = await passesLocal(l, search, skip, store, budget);
+		const r = await passesLocal(l, search, skip, store, cached, budget);
 		if (r === true) matching.push(l);
 		else if (r === "deferred") undecided.add(l.id);
 		else nonMatching.add(l.id);
@@ -115,28 +137,22 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 		`${scan.listings.length} results${scan.complete ? "" : " (incomplete)"}, ${matching.length} matching` +
 		(undecided.size ? `, ${undecided.size} undecided` : "");
 
+	const short = `${matching.length} ads match${scan.fallback ? " (newest pages only)" : ""}`;
+
 	// A new search, or changed filters: remember the current matches without posting.
-	const config = JSON.stringify({
-		url: categoryUrl(search.url),
-		filters: search.filters ?? {},
-		include: search.include ?? [],
-		exclude: search.exclude ?? [],
-	});
-	const state = await store.searchState(search.id);
 	if (state?.config !== config) {
 		// New search or changed filters. A fallback scan only sees the newest pages, so
 		// its baseline is partial and gets completed by the first full scan.
 		await store.baseline(search.id, config, matching.map(toActive), Boolean(scan.fallback));
-		return `${scanInfo}; ${scan.fallback ? "partial " : ""}baseline saved, nothing posted`;
+		return { log: `${scanInfo}; ${scan.fallback ? "partial " : ""}baseline saved, nothing posted`, short };
 	}
 	if (state.partial && !scan.fallback) {
 		// First full scan after a partial baseline: older matches seen now for the first
 		// time aren't new, so take a complete baseline quietly.
 		await store.baseline(search.id, config, matching.map(toActive), false);
-		return `${scanInfo}; baseline completed, nothing posted`;
+		return { log: `${scanInfo}; baseline completed, nothing posted`, short };
 	}
 
-	const known = await store.loadAds(search.id);
 	const counts: Counts = { new: 0, changed: 0, left: 0, sent: 0, deferred: 0, failed: 0 };
 
 	// ── Ads in the results ──
@@ -167,7 +183,7 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 			if (headlines.length) counts.changed++;
 		}
 		if (headlines.length) events.push({ listing: l, headlines, active });
-		else quiet.push(active);
+		else if (!k || !isUnchanged(k, active)) quiet.push(active);
 	});
 	await store.saveActive(search.id, quiet);
 
@@ -179,7 +195,7 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 		}
 		budget.sends++;
 		try {
-			await sendListing(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, e.listing, search.id, e.headlines);
+			await sendListing(token, chatId, e.listing, search.id, e.headlines);
 			await store.saveActive(search.id, [e.active]);
 			counts.sent++;
 		} catch (err) {
@@ -192,50 +208,89 @@ async function runSearch(search: Search, store: Store, env: MonitorEnv, budget: 
 	// reported as "matches again". Only judged on a complete scan. ──
 	if (scan.complete) {
 		const present = new Set(matching.map((l) => l.id));
+		const missingOnce: string[] = [];
+		const gone: string[] = [];
 		for (const row of known.values()) {
 			if (row.gone || present.has(row.ad_id) || undecided.has(row.ad_id)) continue;
 			// Still listed but now failing a filter checked here: definite.
 			// Absent from the results: wait for a second scan, so a one-off glitch
 			// isn't later reported as "matches again".
 			const missing = nonMatching.has(row.ad_id) ? MISSING_SCANS_BEFORE_GONE : row.missing + 1;
-			if (missing < MISSING_SCANS_BEFORE_GONE) {
-				await store.setMissing(search.id, row.ad_id, missing);
-			} else {
-				counts.left++;
-				await store.markGone(search.id, row.ad_id);
-			}
+			(missing < MISSING_SCANS_BEFORE_GONE ? missingOnce : gone).push(row.ad_id);
 		}
+		await store.setMissing(search.id, missingOnce, 1);
+		await store.markGone(search.id, gone);
+		counts.left = gone.length;
 	}
 
-	return `${scanInfo}; ${counts.new} new, ${counts.changed} changed, ${counts.sent} sent, ${counts.left} left quietly` +
+	const log =
+		`${scanInfo}; ${counts.new} new, ${counts.changed} changed, ${counts.sent} sent, ${counts.left} left quietly` +
 		(counts.deferred ? `, ${counts.deferred} deferred` : "") +
 		(counts.failed ? `, ${counts.failed} failed` : "") +
 		` (${scan.requests} ss.lv requests)`;
+	return { log, short: short + (counts.failed ? `, ${counts.failed} alerts failed to send` : "") };
+}
+
+/** Run a first read on the database; on a new one, create the tables and import searches.json. */
+function openWith<T>(store: Store, read: () => Promise<T>): Promise<T> {
+	return store.withSchema(read, () => validateSearches(searchesJson));
+}
+
+async function openStore(env: MonitorEnv): Promise<Store> {
+	const store = new Store(env.DB);
+	await openWith(store, () => store.settings());
+	return store;
 }
 
 export async function runAll(env: MonitorEnv): Promise<void> {
-	if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
-		throw new Error("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be set");
-	}
-	const searches = validateSearches(searchesJson);
+	if (!env.TELEGRAM_BOT_TOKEN) throw new Error("the TELEGRAM_BOT_TOKEN secret must be set");
 	const store = new Store(env.DB);
-	await store.init();
+	const { settings, due } = await openWith(store, () => store.loadRun(SEARCHES_PER_RUN));
+	const chatId = env.TELEGRAM_CHAT_ID || settings.get("owner");
+	if (!chatId) {
+		console.log("Not set up yet: open this Worker's address in a browser to connect the bot");
+		return;
+	}
 
+	const scans: Parameters<Store["recordScans"]>[0] = [];
 	const budget: Budget = { sends: 0, adPages: 0 };
 	let failures = 0;
-	for (const search of searches) {
+	for (const item of due) {
+		const { num, search } = item;
+		let ok = true;
+		let short: string;
 		try {
-			console.log(`[${search.id}] ${await runSearch(search, store, env, budget)}`);
+			const result = await runSearch(item, store, env.TELEGRAM_BOT_TOKEN, chatId, budget);
+			console.log(`[${search.id}] ${result.log}`);
+			short = result.short;
 		} catch (err) {
-			// Nothing was changed for this search; it is retried next run.
+			// Retried on this search's next turn.
 			failures++;
-			console.error(`[${search.id}] ${(err as Error).message}`);
+			ok = false;
+			short = (err as Error).message;
+			console.error(`[${search.id}] ${short}`);
 		}
+		scans.push({ num, at: Date.now(), ok, result: short });
 	}
-	await store.prune(searches.map((s) => s.id));
-	if (failures === searches.length && searches.length > 0) {
+	await store.recordScans(scans).catch((err: Error) => console.error(`saving the scan times: ${err.message}`));
+	// Only housekeeping: the next run does it again.
+	await store.prune(settings).catch((err: Error) => console.error(`cleanup: ${err.message}`));
+	if (failures === due.length && due.length > 0) {
 		throw new Error(`all ${failures} searches failed`);
 	}
+}
+
+/** Telegram calls this for every message and button tap. */
+async function webhook(request: Request, env: MonitorEnv): Promise<Response> {
+	if (!(await isFromTelegram(request, env.TELEGRAM_BOT_TOKEN))) return new Response("Forbidden", { status: 403 });
+	try {
+		const update = (await request.json()) as Update;
+		await handleUpdate(update, await openStore(env), env.TELEGRAM_BOT_TOKEN, Boolean(env.TELEGRAM_CHAT_ID));
+	} catch (err) {
+		// Still answer 200: otherwise Telegram keeps resending the same update.
+		console.error(`bot: ${(err as Error).message}`);
+	}
+	return new Response("ok");
 }
 
 export default {
@@ -244,9 +299,14 @@ export default {
 		await runAll(env);
 	},
 	async fetch(request, env) {
-		if (env.DEV_TRIGGER && new URL(request.url).pathname === "/__scheduled") {
+		const url = new URL(request.url);
+		if (env.DEV_TRIGGER && url.pathname === "/__scheduled") {
 			await runAll(env);
 			return new Response("ran\n");
+		}
+		if (url.pathname === WEBHOOK_PATH && request.method === "POST") return webhook(request, env);
+		if (url.pathname === "/" && request.method === "GET") {
+			return setupPage(url.origin, env.TELEGRAM_BOT_TOKEN, () => openStore(env));
 		}
 		return new Response("Not found", { status: 404, headers: { "X-Robots-Tag": "noindex" } });
 	},
