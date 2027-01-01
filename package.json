@@ -1,19 +1,27 @@
 {
 	"name": "ssmonitor",
+	"description": "Watches ss.lv and sends new ads and price changes to Telegram.",
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "cf dev",
-		"build": "cf build",
-		"deploy": "cf deploy",
-		"typecheck": "cf workers types && tsc",
+		"dev": "wrangler dev --var DEV_TRIGGER:1",
+		"deploy": "wrangler deploy",
+		"typecheck": "wrangler types && tsc",
 		"test": "vitest run"
 	},
+	"cloudflare": {
+		"bindings": {
+			"TELEGRAM_BOT_TOKEN": {
+				"description": "Your bot's token from [@BotFather](https://t.me/BotFather): send it `/newbot`, answer its questions, and copy the token. It looks like `123456789:ABC...`"
+			},
+			"DB": {
+				"description": "Remembers your searches and the ads already seen. The suggested name is fine."
+			}
+		}
+	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "^2.0.3",
-		"cf": "^1.0.0-beta.31",
 		"typescript": "^7.0.2",
-		"vite": "^8.3.0",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"wrangler": "^4.177.0"
 	}
 }

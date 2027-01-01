@@ -18,7 +18,6 @@
 	"include": [
 		"searches.json",
 		"src",
-		"cloudflare.config.ts",
-		".cloudflare/types"
+		"worker-configuration.d.ts"
 	]
 }

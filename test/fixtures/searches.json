@@ -1,0 +1,12 @@
+[
+	{
+		"id": "Valmiera-2istabu-dzivokli",
+		"url": "https://www.ss.lv/lv/real-estate/flats/valmiera-and-reg/valmiera/sell/",
+		"filters": { "Ist.": { "min": 2 } }
+	},
+	{
+		"id": "Audi-A4-2016",
+		"url": "https://www.ss.lv/lv/transport/cars/audi/a4/sell/",
+		"filters": { "Gads": { "min": 2016, "max": 2019 }, "Tilpums": { "min": 3.0 }, "Dzinējs": "dīzel", "Ātrumkārba": "Automāt" }
+	}
+]
