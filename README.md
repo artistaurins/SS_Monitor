@@ -28,16 +28,19 @@ The token works like a password, so don't share it.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/artistaurins/SS_Monitor)
 
-1. Sign in to Cloudflare, and connect your GitHub account when asked. Cloudflare saves your own copy of this project
-   there.
+1. Sign in to Cloudflare. Under **Git account**, press **New GitHub connection** and approve it; if asked, allow all
+   repositories. Cloudflare saves your own copy of this project there. Tick **Create private Git repository** if you
+   don't want others to see the copy. Your token isn't stored in it either way.
 2. Paste your token into **TELEGRAM_BOT_TOKEN**. Leave everything else as it is.
 3. Start the deployment and wait until it finishes. It usually takes a few minutes.
 
 ### 3. Connect the bot
 
 1. Open your monitor's address, which ends in `.workers.dev`. To find it, open **Workers & Pages** in Cloudflare,
-   choose **ssmonitor** and press **Visit**.
-2. Press **Open my bot**, then **Start** in Telegram.
+   choose **ssmonitor** and press **Visit**. If the address shows as disabled, wait a minute and refresh.
+2. If the page says **Almost there**, leave it open. Telegram can need up to half an hour to find a new address, and the
+   page keeps trying.
+3. Press **Open my bot**, then **Start** in Telegram.
 
 Do this right away: the first person to press Start controls the monitor. The button needs the Telegram app. If you
 only have it on your phone, open the address on your phone.
@@ -92,7 +95,8 @@ Choose the type **Secret**, not Text: a Text value is removed the next time the 
 
 | Problem | What to do |
 |---|---|
-| The page says "Setup didn't work" or "Bot token missing" | Copy the token from @BotFather again. In Cloudflare, open your Worker's **Settings** → **Variables and Secrets**, replace `TELEGRAM_BOT_TOKEN` (type Secret) and reload the page. |
+| The page says "The bot token isn't right" or "Bot token missing" | Copy the token from @BotFather again. In Cloudflare, open your Worker's **Settings** → **Variables and Secrets**, replace `TELEGRAM_BOT_TOKEN` (type Secret) and reload the page. |
+| The deployment fails with "database … was not found" | The project was imported from a list instead of deployed with the button. Delete that Worker and use the [button](#2-press-this-button). |
 | The bot says it isn't connected yet | Do [step 3](#3-connect-the-bot) again. |
 | The bot doesn't answer at all | Open your `.workers.dev` address once more. If it says "Already set up", check that you're using the Telegram account that pressed Start. |
 | No alerts | Send `/test`, then `/list` to see each search's last result. There may simply be no new ads. |

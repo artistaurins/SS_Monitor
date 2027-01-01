@@ -58,6 +58,32 @@ describe("setup and access", () => {
 		expect(hook.secret_token).toMatch(/^[0-9a-f]{64}$/);
 	});
 
+	it("waits for Telegram to find a new address, then connects", async () => {
+		net.telegram.reply = (m) =>
+			m === "setWebhook"
+				? { ok: false, description: "Bad Request: bad webhook: Failed to resolve host: Temporary failure in name resolution" }
+				: { ok: true, result: { username: "my_test_bot" } };
+		const waiting = await get();
+		expect(waiting.status).toBe(503);
+		expect(waiting.headers.get("Refresh")).toBe("30");
+		const html = await waiting.text();
+		expect(html).toContain("Your bot token works");
+		expect(html).not.toContain("start=");
+		net.telegram.reply = () => ({ ok: true, result: { username: "my_test_bot" } });
+		const done = await get();
+		expect(done.headers.has("Refresh")).toBe(false);
+		expect(await done.text()).toContain("Open my bot");
+	});
+
+	it("says when the token is wrong, and otherwise shows Telegram's reason", async () => {
+		net.telegram.reply = () => ({ ok: false, description: "Not Found" });
+		expect(await (await get()).text()).toContain("token isn't right");
+		net.telegram.reply = (m) => (m === "setWebhook" ? { ok: false, description: "Bad Request: <odd>" } : { ok: true, result: { username: "b" } });
+		const html = await (await get()).text();
+		expect(html).toContain("Bad Request: &lt;odd&gt;");
+		expect(html).not.toContain("token isn't right");
+	});
+
 	it("shows a message to send when the button can't open the app", async () => {
 		const message = (await (await get()).text()).match(/<code class="copy">(.+?)<\/code>/)![1];
 		await say(message);
